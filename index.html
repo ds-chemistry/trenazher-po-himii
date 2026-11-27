@@ -631,6 +631,13 @@
     }
     .platforms-bar .plat-import { border-style: solid; }
     .platforms-bar .plat-del { background: var(--bad-bg); color: var(--bad); border-style: solid; }
+    .platforms-bar .plat-select {
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line);
+      font-size: 13px; font-weight: 600; cursor: pointer; background: var(--surface); color: var(--ink);
+      font-family: inherit; min-width: 160px;
+    }
+    .platforms-bar .plat-select:focus { outline: none; border-color: var(--accent); }
+    .platforms-bar .plat-sep { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
 
     .task-image-preview-list { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
     .task-image-preview-item { position:relative; }
@@ -683,18 +690,26 @@
     /* [+GROUP] — визуальные группы материалов */
     .material-group {
       margin-bottom: 18px;
-      border: 1px solid var(--line);
+      border: 1.5px solid #5b6472;
       border-radius: var(--radius);
       overflow: hidden;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(20,24,31,.07);
+    }
+    [data-theme="dark"] .material-group {
       background: var(--surface);
+      border-color: #5b6472;
+      box-shadow: 0 1px 3px rgba(0,0,0,.25);
     }
     .material-group-head {
       display: flex; align-items: center; justify-content: space-between;
       padding: 14px 18px; cursor: pointer;
-      background: var(--bg); border-bottom: 1px solid var(--line);
+      background: #ffffff; border-bottom: 1px solid #e4e7ec;
       transition: background .15s;
     }
-    .material-group-head:hover { background: var(--surface); }
+    [data-theme="dark"] .material-group-head { background: var(--surface); border-bottom-color: var(--line); }
+    .material-group-head:hover { background: #f6f7f9; }
+    [data-theme="dark"] .material-group-head:hover { background: var(--bg); }
     .material-group.collapsed .material-group-head { border-bottom: none; }
     .material-group-head .mg-left { display: flex; align-items: center; gap: 10px; }
     .material-group-head .mg-arrow { transition: transform .15s; font-size: 12px; color: var(--ink-soft); }
@@ -704,7 +719,9 @@
     .material-group-head .mg-controls { display: flex; gap: 6px; }
     .material-group .grid { padding: 16px 18px; }
     .material-group.collapsed .material-group-body { display: none; }
-    .material-group.unassigned { border-left: 3px solid var(--line); }
+    .material-group.unassigned { border-left: 3px solid #5b6472; }
+    .material-group.unassigned .material-group-head { background: #fafbfc; }
+    [data-theme="dark"] .material-group.unassigned .material-group-head { background: var(--bg); }
 
     /* [+TEACH] — панель выбора видимых материалов */
     .teach-panel {
@@ -748,6 +765,141 @@
     .print-doc .print-task .pt-answer { margin-top: 10px; padding-top: 8px; border-top: 1px dashed #bbb; font-size: 14px; color: #1a7f4b; font-weight: 700; }
     .print-doc .print-task .pt-options { margin-top: 6px; font-size: 13px; color: #444; }
 
+
+    /* [+WB] — плавающая доска для рисования */
+    .wb-toggle-btn {
+      position: fixed; bottom: 30px; left: 24px;
+      width: 54px; height: 54px; border-radius: 50%;
+      background: var(--accent); color: #fff; border: none;
+      font-size: 24px; cursor: pointer; box-shadow: var(--shadow);
+      z-index: 45; display: flex; align-items: center; justify-content: center;
+      transition: transform .12s, background .15s;
+    }
+    .wb-toggle-btn:hover { transform: scale(1.08); background: var(--accent-hover); }
+    .wb-toggle-btn.hidden { display: none !important; }
+
+    .wb-modal {
+      position: fixed; top: 80px; left: 80px;
+      width: 720px; height: 520px;
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.25);
+      z-index: 90; display: flex; flex-direction: column;
+      overflow: hidden; min-width: 320px; min-height: 240px;
+    }
+    .wb-modal.hidden { display: none !important; }
+    .wb-modal.minimized { height: 44px !important; min-height: 44px; }
+    .wb-modal.minimized .wb-toolbar,
+    .wb-modal.minimized .wb-sheets,
+    .wb-modal.minimized .wb-canvas-wrap,
+    .wb-modal.minimized .wb-resizer { display: none !important; }
+
+    .wb-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; background: var(--bg); border-bottom: 1px solid var(--line);
+      cursor: move; user-select: none; flex-shrink: 0;
+      touch-action: none;
+    }
+    .wb-header .wb-title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+    .wb-header .wb-title-icon { font-size: 16px; }
+    .wb-header .wb-controls { display: flex; gap: 4px; }
+    .wb-header .wb-ctrl {
+      width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line);
+      background: var(--surface); cursor: pointer; font-size: 13px; color: var(--ink);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .wb-header .wb-ctrl:hover { background: var(--bg); }
+    .wb-header .wb-ctrl.danger:hover { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+
+    .wb-toolbar {
+      display: flex; gap: 4px; padding: 6px 8px; flex-wrap: wrap;
+      background: var(--surface); border-bottom: 1px solid var(--line); flex-shrink: 0;
+      align-items: center;
+    }
+    .wb-tool {
+      width: 32px; height: 32px; border-radius: 7px; border: 1px solid var(--line);
+      background: var(--surface); cursor: pointer; font-size: 15px; color: var(--ink);
+      display: flex; align-items: center; justify-content: center;
+      transition: all .12s;
+    }
+    .wb-tool:hover { background: var(--bg); }
+    .wb-tool.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .wb-tool-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+    .wb-color-pick {
+      width: 32px; height: 32px; padding: 0; border: 1px solid var(--line);
+      border-radius: 7px; background: none; cursor: pointer;
+    }
+    .wb-size-range {
+      width: 80px; height: 32px; cursor: pointer; accent-color: var(--accent);
+    }
+    .wb-color-swatches { display: flex; gap: 3px; }
+    .wb-swatch {
+      width: 22px; height: 22px; border-radius: 5px; border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .wb-swatch.active { border-color: var(--ink); }
+
+    .wb-sheets {
+      display: flex; gap: 6px; padding: 5px 8px; align-items: center;
+      background: var(--bg); border-bottom: 1px solid var(--line); flex-shrink: 0;
+      font-size: 12px;
+    }
+    .wb-sheets .wb-sheet-name { font-weight: 700; min-width: 80px; text-align: center; color: var(--ink); }
+    .wb-sheets .wb-mini-btn {
+      padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line);
+      background: var(--surface); cursor: pointer; font-size: 12px; color: var(--ink);
+    }
+    .wb-sheets .wb-mini-btn:hover { background: var(--bg); }
+    .wb-sheets .wb-mini-btn.danger { color: var(--bad); }
+
+    .wb-canvas-wrap {
+      flex: 1; overflow: hidden; background: #f0f0f0; position: relative;
+      touch-action: none;
+    }
+    .wb-canvas-wrap canvas {
+      display: block; background: #fff;
+    }
+    .wb-canvas-wrap.cursor-grab { cursor: grab; }
+    .wb-canvas-wrap.cursor-grabbing { cursor: grabbing; }
+    .wb-zoom-info {
+      position: absolute; bottom: 8px; left: 8px;
+      background: rgba(255,255,255,.9); border: 1px solid var(--line);
+      border-radius: 6px; padding: 3px 8px; font-size: 11px;
+      color: var(--ink-soft); pointer-events: none; z-index: 5;
+      font-family: monospace;
+    }
+    .wb-tool.zoom-btn { font-size: 14px; font-weight: 700; }
+    .wb-resizer, .wb-resizer-edge {
+      position: absolute; z-index: 5;
+    }
+    .wb-resizer {
+      bottom: 0; right: 0;
+      width: 18px; height: 18px; cursor: nwse-resize;
+      background: linear-gradient(135deg, transparent 50%, var(--ink-soft) 50%, var(--ink-soft) 60%, transparent 60%, transparent 70%, var(--ink-soft) 70%, var(--ink-soft) 80%, transparent 80%);
+    }
+    .wb-resizer.sw { bottom: 0; left: 0; cursor: nesw-resize; background: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%, var(--ink-soft) 60%, transparent 60%, transparent 70%, var(--ink-soft) 70%, var(--ink-soft) 80%, transparent 80%); }
+    .wb-resizer.ne { top: 0; right: 0; cursor: nesw-resize; background: linear-gradient(225deg, transparent 50%, var(--ink-soft) 50%, var(--ink-soft) 60%, transparent 60%, transparent 70%, var(--ink-soft) 70%, var(--ink-soft) 80%, transparent 80%); }
+    .wb-resizer.nw { top: 0; left: 0; cursor: nwse-resize; background: linear-gradient(315deg, transparent 50%, var(--ink-soft) 50%, var(--ink-soft) 60%, transparent 60%, transparent 70%, var(--ink-soft) 70%, var(--ink-soft) 80%, transparent 80%); }
+    .wb-resizer-edge.top { top: 0; left: 18px; right: 18px; height: 6px; cursor: ns-resize; }
+    .wb-resizer-edge.bottom { bottom: 0; left: 18px; right: 18px; height: 6px; cursor: ns-resize; }
+    .wb-resizer-edge.left { top: 18px; bottom: 18px; left: 0; width: 6px; cursor: ew-resize; }
+    .wb-resizer-edge.right { top: 18px; bottom: 18px; right: 0; width: 6px; cursor: ew-resize; }
+    .wb-resizer-edge, .wb-resizer { touch-action: none; }
+    .wb-resizer-edge:hover, .wb-resizer:hover { background-color: rgba(91,100,114,.15); }
+    .wb-scale-handle {
+      position: absolute; z-index: 6;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #3b82f6; border: 2px solid #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,.3);
+      cursor: nwse-resize; touch-action: none;
+    }
+    .wb-text-input {
+      position: absolute; z-index: 10;
+      font-family: "Manrope", sans-serif;
+      border: 2px dashed var(--accent); border-radius: 4px;
+      padding: 2px 4px; background: rgba(255,255,255,.95); outline: none;
+      min-width: 100px;
+    }
+
     @media (max-width: 600px) {
       .container { padding: 20px 14px 60px; }
       .rxn-eq { font-size: 17px; }
@@ -761,6 +913,43 @@
       .flash-card .card-question { font-size: 20px; }
       .flash-card .card-answer-block { font-size: 17px; }
       .errors-panel { flex-direction: column; align-items: stretch; }
+      .wb-toolbar { padding: 4px; gap: 2px; }
+      .wb-tool { width: 28px; height: 28px; font-size: 13px; }
+      .wb-toggle-btn { width: 48px; height: 48px; font-size: 20px; bottom: 20px; left: 16px; }
+    }
+
+    /* Принудительно разрешаем плавающий режим и перетаскивание доски на телефонах */
+    @media (max-width: 900px) {
+      #wbModal:not(.hidden) {
+        position: fixed !important;
+        right: auto !important;
+        bottom: auto !important;
+        transform: none !important;
+        max-width: none !important;
+        max-height: none !important;
+        touch-action: none !important;
+        overscroll-behavior: contain !important;
+      }
+      #wbHeader {
+        touch-action: none !important;
+        user-select: none !important;
+        -webkit-user-select: none !important;
+      }
+      #wbResizer,
+      #wbResizeSW,
+      #wbResizeNE,
+      #wbResizeNW,
+      #wbResizeN,
+      #wbResizeS,
+      #wbResizeW,
+      #wbResizeE {
+        display: block !important;
+        touch-action: none !important;
+      }
+      #wbCanvasWrap {
+        touch-action: none !important;
+        overscroll-behavior: contain !important;
+      }
     }
   </style>
 </head>
@@ -802,8 +991,12 @@
     <div class="mode-banner hidden" id="teachModeBanner">Режим «Обучаю» — вы видите платформу как ученик. Ответы не сохраняются в статистику.</div>
 
     <div class="platforms-bar" id="platformsBar" style="display:none;">
-      <span style="font-size:12px;color:var(--ink-soft);margin-right:4px;">Платформы:</span>
-      <div id="platformsList" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+      <span style="font-size:12px;color:var(--ink-soft);margin-right:4px;">Платформа:</span>
+      <select class="plat-select" id="platformSelect"></select>
+      <button class="plat-edit" id="platEditBtn" title="Изменить значок">✎</button>
+      <button class="plat-settings" id="platSettingsBtn" title="Настройки">⚙</button>
+      <button class="plat-del" id="platDelBtn" title="Удалить">✕</button>
+      <span class="plat-sep"></span>
       <button class="plat-add" onclick="showAddPlatformModal()">+ Новая</button>
       <button class="plat-import" onclick="showImportCodeModal()">⤓ Импорт кода</button>
     </div>
@@ -812,6 +1005,71 @@
   </div>
 
   <button class="scroll-top-btn hidden" id="scrollTopBtn" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+  <!-- [+WB] Плавающая кнопка доски (только для учеников и режима Обучаю) -->
+  <button class="wb-toggle-btn hidden" id="wbToggleBtn" onclick="window.wbToggle()" title="Открыть доску для решения">📝</button>
+
+  <!-- [+WB] Модалка-доска -->
+  <div class="wb-modal hidden" id="wbModal">
+    <div class="wb-header" id="wbHeader">
+      <div class="wb-title"><span class="wb-title-icon">📝</span><span>Доска для решений</span></div>
+      <div class="wb-controls">
+        <button class="wb-ctrl" id="wbMinBtn" title="Свернуть">—</button>
+        <button class="wb-ctrl" id="wbExpandBtn" title="На весь экран" style="display:none;">⛶</button>
+        <button class="wb-ctrl danger" id="wbCloseBtn" title="Закрыть">✕</button>
+      </div>
+    </div>
+    <div class="wb-toolbar" id="wbToolbar">
+      <button class="wb-tool active" data-wb-tool="pen" title="Карандаш">✏️</button>
+      <button class="wb-tool" data-wb-tool="eraser" title="Ластик">🧽</button>
+      <button class="wb-tool" data-wb-tool="text" title="Текст">T</button>
+      <button class="wb-tool" data-wb-tool="lasso" title="Лассо — обведите пунктиром объекты, чтобы выделить">✥</button>
+      <button class="wb-tool" data-wb-tool="hand" title="Рука — двигать лист (или двумя пальцами)">✋</button>
+      <span class="wb-tool-sep"></span>
+      <div class="wb-color-swatches" id="wbSwatches"></div>
+      <input type="color" class="wb-color-pick" id="wbColorPick" value="#14181f" title="Свой цвет">
+      <span class="wb-tool-sep"></span>
+      <input type="range" class="wb-size-range" id="wbSizeRange" min="1" max="24" value="3" title="Толщина">
+      <span class="wb-tool-sep"></span>
+      <button class="wb-tool zoom-btn" id="wbZoomOutBtn" title="Отдалить">−</button>
+      <button class="wb-tool zoom-btn" id="wbZoomResetBtn" title="Сбросить масштаб (100%)" style="font-size:11px;min-width:38px;">100%</button>
+      <button class="wb-tool zoom-btn" id="wbZoomInBtn" title="Приблизить">+</button>
+      <button class="wb-tool" id="wbBgBtn" title="Фон листа: клетка/пусто">#</button>
+      <span class="wb-tool-sep"></span>
+      <button class="wb-tool" id="wbUndoBtn" title="Отменить">↶</button>
+      <button class="wb-tool" id="wbCopyBtn" title="Копировать выделенное">⧉</button>
+      <button class="wb-tool" id="wbPasteBtn" title="Вставить">📋</button>
+      <button class="wb-tool" id="wbScaleUpBtn" title="Увеличить выделенное">⊕</button>
+      <button class="wb-tool" id="wbScaleDownBtn" title="Уменьшить выделенное">⊖</button>
+      <button class="wb-tool danger" id="wbDelSelBtn" title="Удалить выделенное">🗑</button>
+      <span class="wb-tool-sep"></span>
+      <button class="wb-tool" id="wbClearBtn" title="Очистить лист">🧹</button>
+      <button class="wb-tool" id="wbSaveBtn" title="Сохранить">💾</button>
+      <button class="wb-tool" id="wbDownloadBtn" title="Скачать PNG">⤓</button>
+    </div>
+    <div class="wb-sheets" id="wbSheets">
+      <button class="wb-mini-btn" id="wbPrevSheet" title="Предыдущий лист">◀</button>
+      <span class="wb-sheet-name" id="wbSheetName">Лист 1</span>
+      <button class="wb-mini-btn" id="wbNextSheet" title="Следующий лист">▶</button>
+      <span class="wb-tool-sep"></span>
+      <button class="wb-mini-btn" id="wbAddSheet" title="Новый лист">+ Лист</button>
+      <button class="wb-mini-btn danger" id="wbDelSheet" title="Удалить лист">✕</button>
+      <span class="wb-tool-sep"></span>
+      <span style="color:var(--ink-soft);font-size:11px;" id="wbHint">Автосохранение · листы хранятся 7 дней</span>
+    </div>
+    <div class="wb-canvas-wrap" id="wbCanvasWrap">
+      <canvas id="wbCanvas"></canvas>
+      <div class="wb-zoom-info" id="wbZoomInfo">100%</div>
+    </div>
+    <div class="wb-resizer-edge top" id="wbResizeN"></div>
+    <div class="wb-resizer-edge bottom" id="wbResizeS"></div>
+    <div class="wb-resizer-edge left" id="wbResizeW"></div>
+    <div class="wb-resizer-edge right" id="wbResizeE"></div>
+    <div class="wb-resizer nw" id="wbResizeNW"></div>
+    <div class="wb-resizer ne" id="wbResizeNE"></div>
+    <div class="wb-resizer sw" id="wbResizeSW"></div>
+    <div class="wb-resizer" id="wbResizer"></div>
+  </div>
 
   <script type="module">
   // ============================================================
@@ -1116,6 +1374,22 @@ async function loadContent() {
   LESSONS.forEach((t, i) => { if (t.order === undefined) t.order = i; });
   HOMEWORKS.forEach((t, i) => { if (t.order === undefined) t.order = i; });
   THEORIES.forEach((t, i) => { if (t.order === undefined) t.order = i; });
+  // Нормализуем порядковые номера в каждом контексте (тема + группа)
+  const _allItems = [];
+  THEORIES.forEach(t => _allItems.push({ ref: t, topicId: t.topicId, groupId: t.groupId || null }));
+  TRAINERS.forEach(t => _allItems.push({ ref: t, topicId: t.topicId, groupId: t.groupId || null }));
+  LESSONS.forEach(t => _allItems.push({ ref: t, topicId: t.topicId, groupId: t.groupId || null }));
+  HOMEWORKS.forEach(t => _allItems.push({ ref: t, topicId: t.topicId, groupId: t.groupId || null }));
+  const _ctxMap = {};
+  _allItems.forEach(it => {
+    const key = it.topicId + '__' + it.groupId;
+    if (!_ctxMap[key]) _ctxMap[key] = [];
+    _ctxMap[key].push(it);
+  });
+  Object.values(_ctxMap).forEach(ctx => {
+    ctx.sort((a, b) => (a.ref.order || 0) - (b.ref.order || 0));
+    ctx.forEach((it, i) => { it.ref.order = i; });
+  });
 }
 
 async function persistTopics() { await saveToFirebase(getPlatformPath(currentPlatform, 'topics'), TOPICS); }
@@ -1206,6 +1480,8 @@ window.handleLogout = function() {
   document.getElementById('loginScreen').classList.remove('hidden');
   document.getElementById('loginName').value = '';
   document.getElementById('loginPass').value = '';
+  wbHideToggleBtn();
+  wbClose();
 };
 
 function tryRestoreSession() {
@@ -1221,8 +1497,8 @@ function tryRestoreSession() {
   return true;
 }
 
-window.enterTeachMode = function() { TEACH_MODE = true; teachHiddenIds = new Set(); VIEW = { name: 'home' }; render(); updateChrome(); };
-window.exitTeachMode = function() { TEACH_MODE = false; teachHiddenIds = new Set(); VIEW = { name: 'home' }; render(); updateChrome(); };
+window.enterTeachMode = function() { TEACH_MODE = true; teachHiddenIds = new Set(); VIEW = { name: 'home' }; render(); updateChrome(); wbShowToggleBtn(); };
+window.exitTeachMode = function() { TEACH_MODE = false; teachHiddenIds = new Set(); VIEW = { name: 'home' }; render(); updateChrome(); wbShowToggleBtn(); };
 
 function updateChrome() {
   const banner = document.getElementById('teachModeBanner');
@@ -1240,6 +1516,7 @@ async function startApp() {
     if (!reg[CURRENT_USER.key]) { handleLogout(); return; }
     CURRENT_USER.name = reg[CURRENT_USER.key].name;
     CURRENT_USER.errorsEnabled = reg[CURRENT_USER.key].errorsEnabled !== false;
+    CURRENT_USER.wbEnabled = reg[CURRENT_USER.key].wbEnabled !== false;
   }
   document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
@@ -1253,6 +1530,12 @@ async function startApp() {
   VIEW = { name: 'home' };
   updateChrome();
   render();
+  // [+WB] инициализация доски
+  if (!window.__wbInited) {
+    window.__wbInited = true;
+    wbInit();
+  }
+  wbShowToggleBtn();
 }
 
 window.goHome = function() { VIEW = { name: 'home' }; render(); };
@@ -1781,50 +2064,39 @@ window.deletePlatform = async function(platId) {
 };
 
 function renderPlatformsBar() {
-  const list = document.getElementById('platformsList');
+  const sel = document.getElementById('platformSelect');
   const bar = document.getElementById('platformsBar');
-  if (!list) return;
+  if (!sel) return;
   if (CURRENT_USER && CURRENT_USER.isTeacher) bar.style.display = 'flex';
   else { bar.style.display = 'none'; return; }
-  list.innerHTML = '';
+  sel.innerHTML = '';
   Object.keys(platforms).forEach(key => {
-    const btn = document.createElement('button');
-    btn.className = 'plat-btn' + (key === currentPlatform ? ' active' : '');
-    btn.innerHTML = `${renderPlatformIconHtml(platforms[key], 20)} <span>${escapeHtml(platforms[key].name)}</span>`;
-    btn.style.display = 'inline-flex';
-    btn.style.alignItems = 'center';
-    btn.style.gap = '6px';
-    btn.onclick = () => {
-      if (key === currentPlatform) return;
-      saveActivePlatform(key);
-      renderPlatformsBar();
-      loadContent().then(() => { isLoading = false; render(); });
-    };
-    list.appendChild(btn);
-
-    const editBtn = document.createElement('button');
-    editBtn.className = 'plat-edit';
-    editBtn.textContent = '✎';
-    editBtn.title = 'Изменить значок';
-    editBtn.onclick = (e) => { e.stopPropagation(); window.showEditPlatformModal(key); };
-    list.appendChild(editBtn);
-
-    const settingsBtn = document.createElement('button');
-    settingsBtn.className = 'plat-settings';
-    settingsBtn.textContent = '⚙';
-    settingsBtn.title = 'Настройки';
-    settingsBtn.onclick = (e) => { e.stopPropagation(); window.showPlatformSettingsModal(key); };
-    list.appendChild(settingsBtn);
-
-    if (key !== 'default') {
-      const delBtn = document.createElement('button');
-      delBtn.className = 'plat-del';
-      delBtn.textContent = '✕';
-      delBtn.title = 'Удалить';
-      delBtn.onclick = (e) => { e.stopPropagation(); window.deletePlatform(key); };
-      list.appendChild(delBtn);
-    }
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = platforms[key].name;
+    if (key === currentPlatform) opt.selected = true;
+    sel.appendChild(opt);
   });
+  sel.onchange = () => {
+    const key = sel.value;
+    if (key === currentPlatform) return;
+    saveActivePlatform(key);
+    renderPlatformsBar();
+    loadContent().then(() => { isLoading = false; render(); });
+  };
+  const editBtn = document.getElementById('platEditBtn');
+  if (editBtn) editBtn.onclick = (e) => { e.stopPropagation(); window.showEditPlatformModal(currentPlatform); };
+  const settingsBtn = document.getElementById('platSettingsBtn');
+  if (settingsBtn) settingsBtn.onclick = (e) => { e.stopPropagation(); window.showPlatformSettingsModal(currentPlatform); };
+  const delBtn = document.getElementById('platDelBtn');
+  if (delBtn) {
+    if (currentPlatform === 'default' || Object.keys(platforms).length <= 1) {
+      delBtn.style.display = 'none';
+    } else {
+      delBtn.style.display = '';
+      delBtn.onclick = (e) => { e.stopPropagation(); window.deletePlatform(currentPlatform); };
+    }
+  }
 }
 
 // ============================================================
@@ -1874,6 +2146,8 @@ function render() {
   else if (VIEW.name === 'theory') renderTheoryPage(c, VIEW.theoryId);
   else if (VIEW.name === 'stats') renderStats(c);
   else if (VIEW.name === 'studentDetail') renderStudentDetail(c, VIEW.studentKey);
+  else if (VIEW.name === 'studentErrors') renderStudentErrorsPage(c, VIEW.studentKey);
+  else if (VIEW.name === 'errorsPractice') renderErrorsPracticePage(c, VIEW.studentKey);
 
   const scrollBtn = document.getElementById('scrollTopBtn');
   if (scrollBtn) {
@@ -2100,7 +2374,8 @@ async function renderHome(container) {
       const practiceBtn = panel.querySelector('#errorsPanelPracticeAll');
       if (practiceBtn) practiceBtn.onclick = (e) => {
         e.stopPropagation();
-        openErrorsPracticeModal(getErrorList(progress), progress, true, CURRENT_USER.key);
+        VIEW = { name: 'errorsPractice', studentKey: CURRENT_USER.key };
+        render();
       };
       const viewBtn = panel.querySelector('#errorsPanelView');
       if (viewBtn) viewBtn.onclick = (e) => {
@@ -2125,7 +2400,6 @@ async function renderHome(container) {
     wrap.appendChild(tabs);
     wrap.appendChild(buildAdminBuilder());
     wrap.appendChild(buildAIBuilder());
-    wrap.appendChild(buildGroupsBuilder());
   }
 
   const sortedTopics = [...TOPICS].sort((a, b) => a.order - b.order);
@@ -2683,121 +2957,144 @@ function renderOptionsHtml(err) {
 // 14. МОДАЛКА «ОТРАБОТАТЬ ВСЕ»
 // ============================================================
 
-function openErrorsPracticeModal(errors, progress, isRealStudent, studentKey) {
-  const queue = errors.filter(e => progress.__errors && progress.__errors[e.key]);
-  if (queue.length === 0) { alert('Все ошибки уже отработаны!'); return; }
-  const bg = document.createElement('div');
-  bg.className = 'modal-bg';
-  const modal = document.createElement('div');
-  modal.className = 'modal';
-  modal.style.maxWidth = '760px';
-  modal.innerHTML = `
-    <h3>Отработка ошибок (${queue.length})</h3>
-    <p style="font-size:13px;color:var(--ink-soft);margin-bottom:14px;">Введите ответ в каждой карточке и нажмите «Проверить». Если не знаете — нажмите «Ответ».</p>
-    <div id="practiceList" class="rxn-list"></div>
-    <div class="actions"><button class="btn btn-accent" id="practiceCloseBtn">Готово</button></div>
-  `;
-  bg.appendChild(modal);
-  document.body.appendChild(bg);
-  bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
-  modal.querySelector('#practiceCloseBtn').onclick = () => { bg.remove(); render(); };
-  const list = modal.querySelector('#practiceList');
-
-  function renderList() {
-    list.innerHTML = '';
-    const currentErrors = queue.filter(e => progress.__errors && progress.__errors[e.key]);
-    if (currentErrors.length === 0) {
-      const done = document.createElement('div');
-      done.style.cssText = 'text-align:center;padding:30px 10px;color:var(--ok);font-weight:700;font-size:16px;';
-      done.textContent = 'Все ошибки отработаны!';
-      list.appendChild(done);
-      return;
-    }
-    for (const err of currentErrors) {
-      const card = document.createElement('div');
-      card.className = 'rxn-card';
-      const masteryDots = Array.from({ length: ERROR_MASTERY_TARGET }, (_, i) =>
-        `<span class="dot ${i < (err.mastery || 0) ? 'filled' : ''}"></span>`
-      ).join('');
-      let inputHtml = '';
-      if (err.taskType === 'radio' || err.taskType === 'checkbox') {
-        inputHtml = `<div class="options-group">` + (err.options || []).map(opt => `
-          <label><input type="${err.taskType === 'radio' ? 'radio' : 'checkbox'}" name="pm_${err.key}" value="${escapeAttr(opt)}"> ${escapeHtml(opt)}</label>
-        `).join('') + `</div>`;
-      } else {
-        inputHtml = `<div class="rxn-input-row"><input type="text" class="rxn-input" placeholder="Введите ответ" data-pm-input="${err.key}"></div>`;
-      }
-      card.innerHTML = `
-        <div class="rxn-num" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span>${escapeHtml(err.topicName || '')} · ${err.sourceType === 'trainer' ? 'Тренажёр' : 'Домашка'} · ${escapeHtml(err.sourceTitle || '')} · № ${err.taskNum}</span>
-          <span class="errors-progress-round">${masteryDots}</span>
-        </div>
-        <div class="rxn-eq eqx" style="margin-top:10px;">${renderEquation(err.question)}</div>
-        ${renderTaskImagesHtml(err, false)}
-        ${renderHtmlContent(err.htmlContent)}
-        ${inputHtml}
-        <div class="rxn-actions">
-          <button class="btn btn-sm btn-accent pm-check-btn" data-key="${err.key}">Проверить</button>
-          <button class="btn btn-sm btn-ghost pm-answer-btn" data-key="${err.key}">Ответ</button>
-        </div>
-        <div class="pm-feedback"></div>
-        <div class="pm-answer-slot"></div>
-      `;
-      const checkBtn = card.querySelector('.pm-check-btn');
-      const answerBtn = card.querySelector('.pm-answer-btn');
-      const fbSlot = card.querySelector('.pm-feedback');
-      const answerSlot = card.querySelector('.pm-answer-slot');
-      checkBtn.onclick = () => {
-        let val = '';
-        if (err.taskType === 'radio') {
-          const c = card.querySelector(`input[name="pm_${err.key}"]:checked`);
-          if (!c) { alert('Выберите вариант'); return; }
-          val = c.value;
-        } else if (err.taskType === 'checkbox') {
-          const c = card.querySelectorAll(`input[name="pm_${err.key}"]:checked`);
-          if (c.length === 0) { alert('Выберите хотя бы один вариант'); return; }
-          val = Array.from(c).map(el => el.value).join(',');
-        } else {
-          const inp = card.querySelector(`input[data-pm-input="${err.key}"]`);
-          val = (inp?.value || '').trim();
-          if (!val) { alert('Введите ответ'); return; }
-        }
-        const sets = buildCorrectSets(err.correctAnswer, err.taskType);
-        const fakeReaction = { valid: true, correctSets: sets.correctSets, correctSetsDisplay: sets.correctSetsDisplay };
-        const isCorrect = checkAnswer(fakeReaction, val, err.taskType);
-        if (isCorrect) {
-          const removed = applyErrorMastery(progress, studentKey, true, err.key, true);
-          fbSlot.innerHTML = '';
-          const fb = document.createElement('div');
-          fb.className = 'rxn-feedback ok';
-          fb.textContent = removed ? 'Верно! Ошибка отработана.' : `Верно! Отработано ${progress.__errors[err.key]?.mastery || 0} из ${ERROR_MASTERY_TARGET}.`;
-          fbSlot.appendChild(fb);
-          card.querySelectorAll('input').forEach(inp => inp.disabled = true);
-          checkBtn.disabled = true;
-          card.style.borderColor = 'var(--ok)';
-          setTimeout(() => { if (removed) renderList(); }, 800);
-        } else {
-          applyErrorMastery(progress, studentKey, true, err.key, false);
-          fbSlot.innerHTML = '';
-          const fb = document.createElement('div');
-          fb.className = 'rxn-feedback bad';
-          fb.textContent = 'Неверно. Счётчик отработки сброшен.';
-          fbSlot.appendChild(fb);
-          card.style.borderColor = 'var(--bad)';
-        }
-      };
-      answerBtn.onclick = () => {
-        answerSlot.innerHTML = `
-          <div style="margin-top:10px;padding:10px 12px;background:var(--bg);border-radius:10px;border-left:3px solid var(--ok);">
-            <div style="font-size:13px;color:var(--ink-soft);margin-bottom:4px;">Правильный ответ:</div>
-            <div style="font-size:15px;font-weight:600;color:var(--ok);">${renderEquation(err.correctAnswer || '—')}</div>
-            ${err.explanation ? `<div style="font-size:13px;color:var(--ink-soft);margin-top:6px;">${escapeHtml(err.explanation)}</div>` : ''}
-          </div>`;
-      };
-      list.appendChild(card);
-    }
+async function renderErrorsPracticePage(container, studentKey) {
+  const isRealStudent = !CURRENT_USER.isTeacher || (CURRENT_USER.isTeacher && studentKey && studentKey !== CURRENT_USER.key);
+  let progress = await getProgress(studentKey);
+  const errors = getErrorList(progress);
+  const wrap = document.createElement('div');
+  const backRow = document.createElement('div');
+  backRow.className = 'back-row';
+  backRow.innerHTML = `<button class="back-btn">← Назад</button>`;
+  backRow.querySelector('.back-btn').onclick = () => {
+    if (CURRENT_USER.isTeacher) { VIEW = { name: 'studentErrors', studentKey }; }
+    else { VIEW = { name: 'home' }; }
+    render();
+  };
+  wrap.appendChild(backRow);
+  const title = document.createElement('div');
+  const titleText = CURRENT_USER.isTeacher ? `Отработка ошибок ученика` : 'Отработка моих ошибок';
+  title.innerHTML = `<h1 class="page-title">${titleText}</h1><p class="page-sub">Введите ответ в каждой карточке и нажмите «Проверить». Отработайте каждую ${ERROR_MASTERY_TARGET} раза правильно — и она исчезнет. Если не знаете — нажмите «Ответ».</p>`;
+  wrap.appendChild(title);
+  if (errors.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'errors-empty';
+    empty.innerHTML = `<div class="big">🎉</div><div style="font-size:16px;font-weight:600;color:var(--ink);margin-bottom:6px;">Ошибок нет!</div><div>Так держать. Все задания отработаны.</div>`;
+    wrap.appendChild(empty);
+    container.appendChild(wrap);
+    return;
   }
-  renderList();
+  const list = document.createElement('div');
+  list.className = 'rxn-list';
+  for (const err of errors) {
+    const card = document.createElement('div');
+    card.className = 'rxn-card';
+    const masteryDots = Array.from({ length: ERROR_MASTERY_TARGET }, (_, i) =>
+      `<span class="dot ${i < (err.mastery || 0) ? 'filled' : ''}"></span>`
+    ).join('');
+    let inputHtml = '';
+    if (err.taskType === 'radio' || err.taskType === 'checkbox') {
+      inputHtml = `<div class="options-group">` + (err.options || []).map(opt => `
+        <label><input type="${err.taskType === 'radio' ? 'radio' : 'checkbox'}" name="pm_${err.key}" value="${escapeAttr(opt)}"> ${escapeHtml(opt)}</label>
+      `).join('') + `</div>`;
+    } else {
+      inputHtml = `<div class="rxn-input-row"><input type="text" class="rxn-input" placeholder="Введите ответ" data-pm-input="${err.key}"></div>`;
+    }
+    card.innerHTML = `
+      <div class="rxn-num" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span>${escapeHtml(err.topicName || '')} · ${err.sourceType === 'trainer' ? 'Тренажёр' : 'Домашка'} · ${escapeHtml(err.sourceTitle || '')} · № ${err.taskNum}</span>
+        <span class="errors-progress-round">${masteryDots}</span>
+      </div>
+      <div class="rxn-eq eqx" style="margin-top:10px;">${renderEquation(err.question)}</div>
+      ${renderTaskImagesHtml(err, false)}
+      ${renderHtmlContent(err.htmlContent)}
+      ${inputHtml}
+      <div class="rxn-actions">
+        <button class="btn btn-sm btn-accent pm-check-btn" data-key="${err.key}">Проверить</button>
+        <button class="btn btn-sm btn-ghost pm-answer-btn" data-key="${err.key}">Ответ</button>
+        <button class="btn btn-sm btn-ghost pm-retry-btn" data-key="${err.key}">Сбросить</button>
+      </div>
+      <div class="pm-feedback"></div>
+      <div class="pm-answer-slot"></div>
+    `;
+    const checkBtn = card.querySelector('.pm-check-btn');
+    const answerBtn = card.querySelector('.pm-answer-btn');
+    const retryBtn = card.querySelector('.pm-retry-btn');
+    const fbSlot = card.querySelector('.pm-feedback');
+    const answerSlot = card.querySelector('.pm-answer-slot');
+    function getInputValue() {
+      if (err.taskType === 'radio') {
+        const c = card.querySelector(`input[name="pm_${err.key}"]:checked`);
+        return c ? c.value : '';
+      }
+      if (err.taskType === 'checkbox') {
+        const c = card.querySelectorAll(`input[name="pm_${err.key}"]:checked`);
+        return Array.from(c).map(el => el.value).join(',');
+      }
+      const inp = card.querySelector(`input[data-pm-input="${err.key}"]`);
+      return (inp?.value || '').trim();
+    }
+    function disableAllInputs(d) { card.querySelectorAll('input').forEach(inp => inp.disabled = d); }
+    checkBtn.onclick = () => {
+      const val = getInputValue();
+      if (!val) { alert('Введите ответ'); return; }
+      const sets = buildCorrectSets(err.correctAnswer, err.taskType);
+      const fakeReaction = { valid: true, correctSets: sets.correctSets, correctSetsDisplay: sets.correctSetsDisplay };
+      const isCorrect = checkAnswer(fakeReaction, val, err.taskType);
+      if (isCorrect) {
+        const removed = applyErrorMastery(progress, studentKey, true, err.key, true);
+        fbSlot.innerHTML = '';
+        const fb = document.createElement('div');
+        fb.className = 'rxn-feedback ok';
+        fb.textContent = removed ? 'Верно! Ошибка отработана и удалена.' : `Верно! Отработано ${progress.__errors[err.key]?.mastery || 0} из ${ERROR_MASTERY_TARGET}.`;
+        fbSlot.appendChild(fb);
+        disableAllInputs(true);
+        checkBtn.disabled = true;
+        card.style.borderColor = 'var(--ok)';
+        if (removed) {
+          setTimeout(() => { renderErrorsPracticePage(container, studentKey); }, 800);
+        } else {
+          const dotsEl = card.querySelector('.errors-progress-round');
+          if (dotsEl) dotsEl.innerHTML = Array.from({ length: ERROR_MASTERY_TARGET }, (_, i) => `<span class="dot ${i < (progress.__errors[err.key]?.mastery || 0) ? 'filled' : ''}"></span>`).join('');
+        }
+      } else {
+        applyErrorMastery(progress, studentKey, true, err.key, false);
+        fbSlot.innerHTML = '';
+        const fb = document.createElement('div');
+        fb.className = 'rxn-feedback bad';
+        fb.textContent = 'Неверно. Счётчик отработки сброшен.';
+        fbSlot.appendChild(fb);
+        card.style.borderColor = 'var(--bad)';
+        const dotsEl = card.querySelector('.errors-progress-round');
+        if (dotsEl) dotsEl.innerHTML = Array.from({ length: ERROR_MASTERY_TARGET }, () => `<span class="dot"></span>`).join('');
+      }
+    };
+    answerBtn.onclick = () => {
+      answerSlot.innerHTML = `
+        <div style="margin-top:10px;padding:10px 12px;background:var(--bg);border-radius:10px;border-left:3px solid var(--ok);">
+          <div style="font-size:13px;color:var(--ink-soft);margin-bottom:4px;">Правильный ответ:</div>
+          <div style="font-size:15px;font-weight:600;color:var(--ok);">${renderEquation(err.correctAnswer || '—')}</div>
+          ${err.explanation ? `<div style="font-size:13px;color:var(--ink-soft);margin-top:6px;">${escapeHtml(err.explanation)}</div>` : ''}
+        </div>`;
+    };
+    retryBtn.onclick = () => {
+      disableAllInputs(false);
+      checkBtn.disabled = false;
+      fbSlot.innerHTML = ''; answerSlot.innerHTML = '';
+      card.style.borderColor = '';
+      if (err.taskType === 'radio' || err.taskType === 'checkbox') card.querySelectorAll('input').forEach(inp => inp.checked = false);
+      else { const inp = card.querySelector(`input[data-pm-input="${err.key}"]`); if (inp) inp.value = ''; }
+    };
+    list.appendChild(card);
+  }
+  wrap.appendChild(list);
+  container.appendChild(wrap);
+  attachImageZoomHandlers(container);
+}
+
+// Совместимость: старый вызов перенаправляет на страницу
+function openErrorsPracticeModal(errors, progress, isRealStudent, studentKey) {
+  VIEW = { name: 'errorsPractice', studentKey };
+  render();
 }
 
 // ============================================================
@@ -2851,37 +3148,48 @@ async function deleteTopicConfirm(topicId) {
 }
 
 async function moveItem(type, id, dir) {
-  let items, persistFn;
-  if (type === 'trainer') { items = TRAINERS; persistFn = persistTrainers; }
-  else if (type === 'lesson') { items = LESSONS; persistFn = persistLessons; }
-  else if (type === 'homework') { items = HOMEWORKS; persistFn = persistHomeworks; }
-  else if (type === 'theory') { items = THEORIES; persistFn = persistTheories; }
-  else return;
-  const item = items.find(t => t.id === id);
+  let item;
+  if (type === 'trainer') item = TRAINERS.find(t => t.id === id);
+  else if (type === 'lesson') item = LESSONS.find(l => l.id === id);
+  else if (type === 'homework') item = HOMEWORKS.find(h => h.id === id);
+  else if (type === 'theory') item = THEORIES.find(t => t.id === id);
   if (!item) return;
+  // Все материалы той же темы И того же группового контекста (группа или без группы)
+  const groupId = item.groupId || null;
   const allInTopic = [];
-  for (const t of THEORIES) if (t.topicId === item.topicId) allInTopic.push({ ...t, _type: 'theory' });
-  for (const t of TRAINERS) if (t.topicId === item.topicId) allInTopic.push({ ...t, _type: 'trainer' });
-  for (const l of LESSONS) if (l.topicId === item.topicId) allInTopic.push({ ...l, _type: 'lesson' });
-  for (const h of HOMEWORKS) if (h.topicId === item.topicId) allInTopic.push({ ...h, _type: 'homework' });
-  allInTopic.sort((a, b) => a.order - b.order);
-  const idx = allInTopic.findIndex(t => t.id === id && t._type === type);
+  for (const t of THEORIES) if (t.topicId === item.topicId && (t.groupId || null) === groupId) allInTopic.push({ ref: t, type: 'theory' });
+  for (const t of TRAINERS) if (t.topicId === item.topicId && (t.groupId || null) === groupId) allInTopic.push({ ref: t, type: 'trainer' });
+  for (const l of LESSONS) if (l.topicId === item.topicId && (l.groupId || null) === groupId) allInTopic.push({ ref: l, type: 'lesson' });
+  for (const h of HOMEWORKS) if (h.topicId === item.topicId && (h.groupId || null) === groupId) allInTopic.push({ ref: h, type: 'homework' });
+  // Сортируем и нормализуем порядковые номера, чтобы они были уникальными
+  allInTopic.sort((a, b) => (a.ref.order || 0) - (b.ref.order || 0));
+  allInTopic.forEach((el, i) => { el.ref.order = i; });
+  // Ищем позицию элемента
+  const idx = allInTopic.findIndex(el => el.ref === item);
   const swapIdx = idx + dir;
   if (swapIdx < 0 || swapIdx >= allInTopic.length) return;
-  const tmp = allInTopic[idx].order;
-  allInTopic[idx].order = allInTopic[swapIdx].order;
-  allInTopic[swapIdx].order = tmp;
-  for (const el of allInTopic) {
-    if (el._type === 'theory') { const f = THEORIES.find(t => t.id === el.id); if (f) f.order = el.order; }
-    else if (el._type === 'trainer') { const f = TRAINERS.find(t => t.id === el.id); if (f) f.order = el.order; }
-    else if (el._type === 'lesson') { const f = LESSONS.find(l => l.id === el.id); if (f) f.order = el.order; }
-    else if (el._type === 'homework') { const f = HOMEWORKS.find(h => h.id === el.id); if (f) f.order = el.order; }
-  }
+  // Меняем местами порядковые номера
+  const tmp = allInTopic[idx].ref.order;
+  allInTopic[idx].ref.order = allInTopic[swapIdx].ref.order;
+  allInTopic[swapIdx].ref.order = tmp;
+  // Сохраняем все типы
   await persistTheories();
   await persistTrainers();
   await persistLessons();
   await persistHomeworks();
   render();
+}
+
+// Нормализация порядковых номеров в контексте (тема + группа)
+async function normalizeOrdersInContext(topicId, groupId) {
+  const gid = groupId || null;
+  const allInCtx = [];
+  for (const t of THEORIES) if (t.topicId === topicId && (t.groupId || null) === gid) allInCtx.push({ ref: t });
+  for (const t of TRAINERS) if (t.topicId === topicId && (t.groupId || null) === gid) allInCtx.push({ ref: t });
+  for (const l of LESSONS) if (l.topicId === topicId && (l.groupId || null) === gid) allInCtx.push({ ref: l });
+  for (const h of HOMEWORKS) if (h.topicId === topicId && (h.groupId || null) === gid) allInCtx.push({ ref: h });
+  allInCtx.sort((a, b) => (a.ref.order || 0) - (b.ref.order || 0));
+  allInCtx.forEach((el, i) => { el.ref.order = i; });
 }
 
 async function moveItemToTopic(type, id) {
@@ -3003,7 +3311,7 @@ window.assignItemToGroup = async function(kind, itemId) {
   if (!coll) return;
   const item = coll.find(x => x.id === itemId);
   if (!item) return;
-  const topicGroups = GROUPS.filter(g => g.topicId === item.topicId);
+  const topicGroups = GROUPS.filter(g => g.topicId === item.topicId).sort((a, b) => (a.order || 0) - (b.order || 0));
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
   const modal = document.createElement('div');
@@ -3027,8 +3335,16 @@ window.assignItemToGroup = async function(kind, itemId) {
   modal.querySelector('#cancelGroup').onclick = () => bg.remove();
   modal.querySelector('#saveGroup').onclick = async () => {
     const gid = document.getElementById('targetGroup').value;
+    const oldGroupId = item.groupId || null;
     if (gid) item.groupId = gid; else delete item.groupId;
+    // Нормализуем заказы в старом и новом контексте
+    await normalizeOrdersInContext(item.topicId, oldGroupId);
+    await normalizeOrdersInContext(item.topicId, item.groupId || null);
     await KIND_META[kind].persist();
+    await persistTheories();
+    await persistTrainers();
+    await persistLessons();
+    await persistHomeworks();
     bg.remove();
     render();
   };
@@ -3141,7 +3457,8 @@ async function renderTrainer(container, trainerId) {
   head.className = 'trainer-head';
   let noteHtml = '';
   if (trainer.customNote) noteHtml += `<div>${escapeHtmlMultiline(trainer.customNote)}</div>`;
-  if (trainer.noteImage) noteHtml += `<img src="${trainer.noteImage}" alt="Примечание" onclick="openImageLightbox(this.src)">`;
+  const _trainerNoteImgs = (Array.isArray(trainer.noteImages) && trainer.noteImages.length > 0) ? trainer.noteImages : (trainer.noteImage ? [trainer.noteImage] : []);
+  if (_trainerNoteImgs.length > 0) noteHtml += `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">` + _trainerNoteImgs.map(src => `<img src="${src}" alt="Примечание" onclick="openImageLightbox(this.src)" style="max-width:100%;height:auto;border-radius:8px;cursor:zoom-in;">`).join('') + `</div>`;
   head.innerHTML = noteHtml
     ? `<h2>${escapeHtml(trainer.title)}</h2><div class="trainer-note">${noteHtml}</div>`
     : `<h2>${escapeHtml(trainer.title)}</h2>`;
@@ -3756,7 +4073,8 @@ async function renderHomework(container, homeworkId) {
   head.className = 'trainer-head';
   let noteHtml = '';
   if (homework.customNote) noteHtml += `<div>${escapeHtmlMultiline(homework.customNote)}</div>`;
-  if (homework.noteImage) noteHtml += `<img src="${homework.noteImage}" alt="Примечание" onclick="openImageLightbox(this.src)">`;
+  const _hwNoteImgs = (Array.isArray(homework.noteImages) && homework.noteImages.length > 0) ? homework.noteImages : (homework.noteImage ? [homework.noteImage] : []);
+  if (_hwNoteImgs.length > 0) noteHtml += `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">` + _hwNoteImgs.map(src => `<img src="${src}" alt="Примечание" onclick="openImageLightbox(this.src)" style="max-width:100%;height:auto;border-radius:8px;cursor:zoom-in;">`).join('') + `</div>`;
   head.innerHTML = noteHtml ? `<h2>${escapeHtml(homework.title)}</h2><div class="trainer-note">${noteHtml}</div>` : `<h2>${escapeHtml(homework.title)}</h2>`;
   wrap.appendChild(head);
 
@@ -4330,9 +4648,13 @@ function closeLessonModal() {
 async function renderStats(container) {
   container.innerHTML = '';
   const reg = await loadRegistry();
-  const sortedKeys = Object.keys(reg).sort((a, b) => (reg[a].createdAt || 0) - (reg[b].createdAt || 0));
+  const sortedKeys = Object.keys(reg).sort((a, b) => {
+    const ao = reg[a].customOrder !== undefined ? reg[a].customOrder : (reg[a].createdAt || 0);
+    const bo = reg[b].customOrder !== undefined ? reg[b].customOrder : (reg[b].createdAt || 0);
+    return ao - bo;
+  });
   const wrap = document.createElement('div');
-  wrap.innerHTML = `<h1 class="page-title">Статистика учеников</h1><p class="page-sub">Имя, пароль и прогресс. Нажмите на имя, чтобы увидеть детали. Кнопка «Показать» в столбце «Ошибки» откроет список ошибок ученика.</p>`;
+  wrap.innerHTML = `<h1 class="page-title">Статистика учеников</h1><p class="page-sub">Имя, пароль и прогресс. Нажмите на имя, чтобы увидеть детали и ошибки. Стрелками ↑↓ меняйте порядок учеников.</p>`;
   const tabs = document.createElement('div');
   tabs.className = 'maintabs';
   tabs.innerHTML = `
@@ -4364,7 +4686,7 @@ async function renderStats(container) {
   const table = document.createElement('table');
   table.className = 'stats-table';
   table.innerHTML = `
-    <thead><tr><th>Ученик</th><th>Пароль</th><th style="min-width:150px;">Прогресс</th><th>Ошибки</th><th>Действия</th></tr></thead>
+    <thead><tr><th>Ученик</th><th>Пароль</th><th style="min-width:150px;">Прогресс</th><th>Действия</th></tr></thead>
     <tbody id="statsBody"></tbody>
   `;
   tableWrap.appendChild(table);
@@ -4373,7 +4695,7 @@ async function renderStats(container) {
   const tbody = table.querySelector('#statsBody');
   tbody.innerHTML = '';
   if (sortedKeys.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty-note">Учеников пока нет. Добавьте первого!</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-note">Учеников пока нет. Добавьте первого!</td></tr>`;
   } else {
     for (const key of sortedKeys) {
       const student = reg[key];
@@ -4398,33 +4720,39 @@ async function renderStats(container) {
         if (progress['lesson:' + l.id]) correctCount++;
       }
       const percent = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
-      const errCount = countErrors(progress);
-      const errorsCell = student.errorsEnabled === false
-        ? '<span style="color:var(--ink-soft);">выключены</span>'
-        : (errCount > 0
-            ? `<button class="btn btn-sm btn-ghost show-errors-btn" data-key="${key}">Показать ${errCount}</button>`
-            : '<span style="color:var(--ok);font-weight:700;">нет</span>');
       const row = document.createElement('tr');
       row.innerHTML = `
         <td><span class="student-name" data-key="${key}">${escapeHtml(student.name)}</span></td>
         <td><span style="font-family:monospace;font-size:13px;">${escapeHtml(student.password)}</span></td>
         <td><div style="display:flex;align-items:center;gap:12px;"><div class="stats-progress-bar"><div class="fill" style="width:${percent}%;${percent === 100 ? 'background:var(--ok);' : ''}"></div></div><span style="font-weight:600;font-size:14px;min-width:44px;">${percent}%</span></div></td>
-        <td>${errorsCell}</td>
         <td><div class="stats-actions">
+            <button class="icon-btn move-student-btn" data-key="${key}" data-dir="-1" title="Выше">↑</button>
+            <button class="icon-btn move-student-btn" data-key="${key}" data-dir="1" title="Ниже">↓</button>
             <button class="btn btn-sm btn-ghost change-pass-btn" data-key="${key}">Сменить пароль</button>
             <button class="btn btn-sm btn-ghost toggle-errors-btn" data-key="${key}">${student.errorsEnabled === false ? 'Включить ошибки' : 'Выключить ошибки'}</button>
+            <button class="btn btn-sm btn-ghost toggle-wb-btn" data-key="${key}">${student.wbEnabled === false ? 'Включить доску' : 'Выключить доску'}</button>
             <button class="btn btn-sm btn-danger delete-student-btn" data-key="${key}">Удалить</button>
           </div></td>
       `;
       row.querySelector('.student-name').onclick = (e) => { e.stopPropagation(); VIEW = { name: 'studentDetail', studentKey: key }; render(); };
-      const showErrorsBtn = row.querySelector('.show-errors-btn');
-      if (showErrorsBtn) showErrorsBtn.onclick = (e) => { e.stopPropagation(); showStudentErrorsModal(key, progress); };
+      row.querySelectorAll('.move-student-btn').forEach(btn => {
+        btn.onclick = (e) => { e.stopPropagation(); moveStudent(key, parseInt(btn.dataset.dir)); };
+      });
       row.querySelector('.change-pass-btn').onclick = (e) => { e.stopPropagation(); showChangePasswordModal(key); };
       row.querySelector('.toggle-errors-btn').onclick = async (e) => {
         e.stopPropagation();
         const reg2 = await loadRegistry();
         const s = reg2[key];
         s.errorsEnabled = s.errorsEnabled === false ? true : false;
+        await saveRegistry(reg2);
+        renderStats(container);
+      };
+      const wbBtn = row.querySelector('.toggle-wb-btn');
+      if (wbBtn) wbBtn.onclick = async (e) => {
+        e.stopPropagation();
+        const reg2 = await loadRegistry();
+        const s = reg2[key];
+        s.wbEnabled = s.wbEnabled === false ? true : false;
         await saveRegistry(reg2);
         renderStats(container);
       };
@@ -4450,55 +4778,113 @@ async function renderStats(container) {
     renderStats(container);
   };
 }
-function showStudentErrorsModal(studentKey, progress) {
+async function moveStudent(studentKey, dir) {
+  const reg = await loadRegistry();
+  const sortedKeys = Object.keys(reg).sort((a, b) => {
+    const ao = reg[a].customOrder !== undefined ? reg[a].customOrder : (reg[a].createdAt || 0);
+    const bo = reg[b].customOrder !== undefined ? reg[b].customOrder : (reg[b].createdAt || 0);
+    return ao - bo;
+  });
+  const idx = sortedKeys.indexOf(studentKey);
+  const swapIdx = idx + dir;
+  if (swapIdx < 0 || swapIdx >= sortedKeys.length) return;
+  // Назначаем customOrder всем, если его нет
+  sortedKeys.forEach((k, i) => { if (reg[k].customOrder === undefined) reg[k].customOrder = i; });
+  // Меняем местами
+  const tmp = reg[sortedKeys[idx]].customOrder;
+  reg[sortedKeys[idx]].customOrder = reg[sortedKeys[swapIdx]].customOrder;
+  reg[sortedKeys[swapIdx]].customOrder = tmp;
+  await saveRegistry(reg);
+  renderStats(document.getElementById('mainContainer'));
+}
+
+async function renderStudentErrorsPage(container, studentKey) {
+  const reg = await loadRegistry();
+  const student = reg[studentKey];
+  if (!student) { VIEW = { name: 'stats' }; render(); return; }
+  let progress = await getProgress(studentKey);
   const errors = getErrorList(progress);
-  const bg = document.createElement('div');
-  bg.className = 'modal-bg';
-  const modal = document.createElement('div');
-  modal.className = 'modal';
-  modal.style.maxWidth = '760px';
-  modal.innerHTML = `
-    <h3>Ошибки ученика (${errors.length})</h3>
-    <div id="errListBox" style="max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px;"></div>
-    <div class="actions" style="justify-content:space-between;">
-      <button class="btn btn-ghost" id="closeErrList">Закрыть</button>
-      ${errors.length > 0 ? `<button class="btn btn-accent" id="practiceAllFromStats">Отработать все</button>` : ''}
-    </div>
-  `;
-  bg.appendChild(modal);
-  document.body.appendChild(bg);
-  bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
-  modal.querySelector('#closeErrList').onclick = () => bg.remove();
-  const box = modal.querySelector('#errListBox');
-  if (errors.length === 0) {
-    box.innerHTML = `<div class="empty-note">У этого ученика нет неотработанных ошибок.</div>`;
-  } else {
-    for (const err of errors) {
-      const card = document.createElement('div');
-      card.className = 'error-card';
-      const masteryDots = Array.from({ length: ERROR_MASTERY_TARGET }, (_, i) =>
-        `<span class="dot ${i < (err.mastery || 0) ? 'filled' : ''}"></span>`
-      ).join('');
-      card.innerHTML = `
-        <div class="error-card__top">
-          <div class="error-card__source">${escapeHtml(err.topicName || '')} <span class="sep">·</span> ${err.sourceType === 'trainer' ? 'Тренажёр' : 'Домашка'} <span class="sep">·</span> ${escapeHtml(err.sourceTitle || '')} <span class="sep">·</span> № ${err.taskNum}</div>
-          <div class="errors-progress-round">${masteryDots}</div>
-        </div>
-        <div class="error-card__question">${renderEquation(err.question)}</div>
-        ${renderTaskImagesHtml(err, false)}
-        ${renderHtmlContent(err.htmlContent)}
-        ${err.taskType === 'radio' || err.taskType === 'checkbox' ? renderOptionsHtml(err) : ''}
-        <div class="error-card__correct">Правильный ответ: ${renderEquation(err.correctAnswer || '—')}</div>
-        ${err.explanation ? `<div class="error-card__explain">${escapeHtml(err.explanation)}</div>` : ''}
-      `;
-      box.appendChild(card);
-    }
-    const practiceBtn = modal.querySelector('#practiceAllFromStats');
-    if (practiceBtn) {
-      practiceBtn.onclick = () => { bg.remove(); openErrorsPracticeModal(errors, progress, true, studentKey); };
-    }
+  const wrap = document.createElement('div');
+  const backRow = document.createElement('div');
+  backRow.className = 'back-row';
+  backRow.innerHTML = `<button class="back-btn">← Назад к ученику</button>`;
+  backRow.querySelector('.back-btn').onclick = () => { VIEW = { name: 'studentDetail', studentKey }; render(); };
+  wrap.appendChild(backRow);
+  const title = document.createElement('div');
+  title.innerHTML = `<h1 class="page-title">Ошибки ученика: ${escapeHtml(student.name)}</h1><p class="page-sub">Всего ошибок: ${errors.length}. Можно удалить отдельные ошибки — ученик не будет их отрабатывать. «Отработать все» откроет список для отработки.</p>`;
+  wrap.appendChild(title);
+  const actionsRow = document.createElement('div');
+  actionsRow.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;';
+  if (errors.length > 0) {
+    const practiceBtn = document.createElement('button');
+    practiceBtn.className = 'btn btn-accent';
+    practiceBtn.textContent = 'Отработать все (как тренажёр)';
+    practiceBtn.onclick = () => { VIEW = { name: 'errorsPractice', studentKey }; render(); };
+    actionsRow.appendChild(practiceBtn);
+    const clearAllBtn = document.createElement('button');
+    clearAllBtn.className = 'btn btn-ghost';
+    clearAllBtn.textContent = 'Очистить все ошибки';
+    clearAllBtn.onclick = () => {
+      window.showConfirmModal('Очистить все ошибки?', 'Все неотработанные ошибки этого ученика будут удалены.', async () => {
+        progress.__errors = {};
+        await persistFullProgress(studentKey, progress);
+        renderStudentErrorsPage(container, studentKey);
+      }, 'Очистить все', 'btn-danger');
+    };
+    actionsRow.appendChild(clearAllBtn);
   }
-  attachImageZoomHandlers(modal);
+  wrap.appendChild(actionsRow);
+  if (errors.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'errors-empty';
+    empty.innerHTML = `<div class="big">✓</div><div style="font-size:16px;font-weight:600;color:var(--ink);margin-bottom:6px;">Ошибок нет!</div><div>У этого ученика нет неотработанных ошибок.</div>`;
+    wrap.appendChild(empty);
+    container.appendChild(wrap);
+    return;
+  }
+  const list = document.createElement('div');
+  list.className = 'rxn-list';
+  for (const err of errors) {
+    const card = document.createElement('div');
+    card.className = 'error-card';
+    const masteryDots = Array.from({ length: ERROR_MASTERY_TARGET }, (_, i) =>
+      `<span class="dot ${i < (err.mastery || 0) ? 'filled' : ''}"></span>`
+    ).join('');
+    card.innerHTML = `
+      <div class="error-card__top">
+        <div class="error-card__source">${escapeHtml(err.topicName || '')} <span class="sep">·</span> ${err.sourceType === 'trainer' ? 'Тренажёр' : 'Домашка'} <span class="sep">·</span> ${escapeHtml(err.sourceTitle || '')} <span class="sep">·</span> № ${err.taskNum}</div>
+        <div class="errors-progress-round">${masteryDots}</div>
+      </div>
+      <div class="error-card__question">${renderEquation(err.question)}</div>
+      ${renderTaskImagesHtml(err, false)}
+      ${renderHtmlContent(err.htmlContent)}
+      ${err.taskType === 'radio' || err.taskType === 'checkbox' ? renderOptionsHtml(err) : ''}
+      <div class="error-card__correct">Правильный ответ: ${renderEquation(err.correctAnswer || '—')}</div>
+      ${err.explanation ? `<div class="error-card__explain">${escapeHtml(err.explanation)}</div>` : ''}
+      <div class="error-card__actions">
+        <button class="btn btn-sm btn-danger delete-error-btn" data-key="${err.key}">Удалить ошибку</button>
+      </div>
+    `;
+    card.querySelector('.delete-error-btn').onclick = async () => {
+      window.showConfirmModal('Удалить ошибку?', 'Эта ошибка будет удалена — ученик не будет её отрабатывать.', async () => {
+        if (progress.__errors && progress.__errors[err.key]) {
+          delete progress.__errors[err.key];
+          await persistFullProgress(studentKey, progress);
+        }
+        renderStudentErrorsPage(container, studentKey);
+      }, 'Удалить', 'btn-danger');
+    };
+    list.appendChild(card);
+  }
+  wrap.appendChild(list);
+  container.appendChild(wrap);
+  attachImageZoomHandlers(container);
+}
+
+// Совместимость: старый вызов перенаправляет на страницу
+function showStudentErrorsModal(studentKey, progress) {
+  VIEW = { name: 'studentErrors', studentKey };
+  render();
 }
 
 async function showChangePasswordModal(studentKey) {
@@ -4548,7 +4934,7 @@ async function renderStudentDetail(container, studentKey) {
   else if (errCount === 0) errBlock.innerHTML = `<div class="empty-note">У этого ученика нет неотработанных ошибок.</div>`;
   else {
     errBlock.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;"><h3 style="margin:0;font-size:16px;">Ошибки ученика <span style="color:var(--bad);">(${errCount})</span></h3><button class="btn btn-sm btn-accent" id="openErrorsBtn">Показать все</button></div>`;
-    errBlock.querySelector('#openErrorsBtn').onclick = () => { showStudentErrorsModal(studentKey, progress); };
+    errBlock.querySelector('#openErrorsBtn').onclick = () => { VIEW = { name: 'studentErrors', studentKey }; render(); };
   }
   wrap.appendChild(errBlock);
   const allItems = [];
@@ -4715,7 +5101,8 @@ function buildAdminBuilder() {
         <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Отложенный выпуск (самарское время, необязательно)</label><input type="datetime-local" id="fTrainerRelease" style="flex:1;"></div>
         <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Примечание для учеников (необязательно)</label><textarea id="fTrainerNote" rows="2" placeholder="Например: округляйте коэффициенты..." style="width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--line);font-size:14px;font-family:inherit;background:var(--bg);color:var(--ink);resize:vertical;"></textarea></div>
         <div class="field-row"><label style="font-size:13px;color:var(--ink-soft);display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="fTrainerKeepNote" style="width:auto;"> Не скрывать примечание после 1-го задания</label></div>
-        <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Прикрепить картинку к примечанию (до 900 КБ)</label><input type="file" id="fTrainerNoteImage" accept="image/*" style="flex:1;"></div>
+        <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Прикрепить картинки к примечанию (до 900 КБ каждая, можно несколько)</label><input type="file" id="fTrainerNoteImage" accept="image/*" multiple style="flex:1;"></div>
+        <div id="fTrainerNoteImagePreview" class="task-image-preview-list" style="margin-top:8px;"></div>
         <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Доступно для учеников</label><select id="fAssignTo" multiple style="height:80px;"><option value="">Все ученики</option>${allStudents.map(s => `<option value="${s}">${escapeHtml(s)}</option>`).join('')}</select></div>
         <small class="help"><b>Ответ:</b> варианты через <b>/</b>. Продукты внутри варианта через <b>+</b>. Для чекбоксов — через <b>,</b>. В заданиях и ответах можно писать в столбик через Enter.</small>
         <div id="rxnRowsContainer"></div>
@@ -4775,7 +5162,8 @@ function buildAdminBuilder() {
         <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Отложенный выпуск (самарское время, необязательно)</label><input type="datetime-local" id="fHomeworkRelease" style="flex:1;"></div>
         <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Примечание для учеников (необязательно)</label><textarea id="fHomeworkNote" rows="2" placeholder="Например: сдать до пятницы..." style="width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--line);font-size:14px;font-family:inherit;background:var(--bg);color:var(--ink);resize:vertical;"></textarea></div>
         <div class="field-row"><label style="font-size:13px;color:var(--ink-soft);display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="fHomeworkKeepNote" style="width:auto;"> Не скрывать примечание после 1-го задания</label></div>
-        <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Прикрепить картинку к примечанию (до 900 КБ)</label><input type="file" id="fHomeworkNoteImage" accept="image/*" style="flex:1;"></div>
+        <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Прикрепить картинки к примечанию (до 900 КБ каждая, можно несколько)</label><input type="file" id="fHomeworkNoteImage" accept="image/*" multiple style="flex:1;"></div>
+        <div id="fHomeworkNoteImagePreview" class="task-image-preview-list" style="margin-top:8px;"></div>
         <div class="field-row"><label style="font-size:12px;color:var(--ink-soft);">Доступно для учеников</label><select id="fAssignToHomework" multiple style="height:80px;"><option value="">Все ученики</option>${allStudents.map(s => `<option value="${s}">${escapeHtml(s)}</option>`).join('')}</select></div>
         <small class="help">Для каждого задания: вопрос, ответ, пояснение. Ответ может содержать варианты через <b>/</b>, продукты через <b>+</b>, для чекбоксов — через <b>,</b>.</small>
         <div id="homeworkRowsContainer"></div>
@@ -5017,15 +5405,17 @@ function renderHomeworkRows() {
         reactions.push({ lhs, valid, correctSets, correctSetsDisplay, explanation: explain || '', fullEquation: full || (!valid ? 'Реакция не идёт' : ''), options, images, htmlContent, fontSize: rowFontSize });
       }
       if (reactions.length === 0) { msg.style.color = 'var(--bad)'; msg.textContent = 'Добавьте хотя бы одну реакцию.'; return; }
-      let noteImage = null;
-      if (noteImageInput.files && noteImageInput.files[0]) {
-        try { noteImage = await compressTaskImageToDataUrl(noteImageInput.files[0]); }
-        catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); return; }
+      let noteImages = [];
+      if (noteImageInput.files && noteImageInput.files.length > 0) {
+        for (const f of noteImageInput.files) {
+          try { noteImages.push(await compressTaskImageToDataUrl(f)); }
+          catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); return; }
+        }
       }
       const id = 'trainer_' + Date.now();
       const siblingsMax = TRAINERS.filter(t => t.topicId === topicId).reduce((m, t) => Math.max(m, t.order), -1);
       const randomOrderMap = randomOrder ? shuffleArray(reactions.map((_, i) => i)) : null;
-      TRAINERS.push({ id, topicId, title, order: siblingsMax + 1, mode, taskType, allowModeChoice, randomOrder, customNote, keepNote, noteImage, reactions, randomOrderMap, fontSize, assignedTo: assignedTo.length > 0 ? assignedTo : null, isDraft: status === 'draft', isLocked: status === 'locked', scheduledRelease: releaseDate ? getSamaraTimestamp(releaseDate) : null });
+      TRAINERS.push({ id, topicId, title, order: siblingsMax + 1, mode, taskType, allowModeChoice, randomOrder, customNote, keepNote, noteImages, reactions, randomOrderMap, fontSize, assignedTo: assignedTo.length > 0 ? assignedTo : null, isDraft: status === 'draft', isLocked: status === 'locked', scheduledRelease: releaseDate ? getSamaraTimestamp(releaseDate) : null });
       await persistTrainers();
       msg.textContent = 'Тренажёр добавлен!';
       render();
@@ -5081,15 +5471,17 @@ function renderHomeworkRows() {
         tasks.push({ question, answer, explanation: explain || '', options, images, htmlContent, fontSize: rowFontSize });
       }
       if (tasks.length === 0) { msg.style.color = 'var(--bad)'; msg.textContent = 'Добавьте хотя бы одно задание.'; return; }
-      let noteImage = null;
-      if (noteImageInput.files && noteImageInput.files[0]) {
-        try { noteImage = await compressTaskImageToDataUrl(noteImageInput.files[0]); }
-        catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); return; }
+      let noteImages = [];
+      if (noteImageInput.files && noteImageInput.files.length > 0) {
+        for (const f of noteImageInput.files) {
+          try { noteImages.push(await compressTaskImageToDataUrl(f)); }
+          catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); return; }
+        }
       }
       const id = 'homework_' + Date.now();
       const siblingsMax = HOMEWORKS.filter(h => h.topicId === topicId).reduce((m, h) => Math.max(m, h.order), -1);
       const randomOrderMap = randomOrder ? shuffleArray(tasks.map((_, i) => i)) : null;
-      HOMEWORKS.push({ id, topicId, title, order: siblingsMax + 1, mode, taskType, allowModeChoice, randomOrder, customNote, keepNote, noteImage, tasks, randomOrderMap, fontSize, assignedTo: assignedTo.length > 0 ? assignedTo : null, isDraft: status === 'draft', isLocked: status === 'locked', scheduledRelease: releaseDate ? getSamaraTimestamp(releaseDate) : null });
+      HOMEWORKS.push({ id, topicId, title, order: siblingsMax + 1, mode, taskType, allowModeChoice, randomOrder, customNote, keepNote, noteImages, tasks, randomOrderMap, fontSize, assignedTo: assignedTo.length > 0 ? assignedTo : null, isDraft: status === 'draft', isLocked: status === 'locked', scheduledRelease: releaseDate ? getSamaraTimestamp(releaseDate) : null });
       await persistHomeworks();
       msg.textContent = 'Домашка добавлена!';
       render();
@@ -5124,11 +5516,13 @@ function buildAIBuilder() {
     <div class="field-row" id="aiSyntaxHint">
       <span style="font-size:12px;color:var(--ink-soft);">Поля через <b>|</b>: задание | ответ | пояснение | полное уравнение | варианты | HTML-код. HTML-код пишется прямо в шестое поле после палочки.</span>
     </div>
-    <div class="field-row" id="aiImagesBlock" style="align-items:flex-start;">
-      <label style="font-size:12px;color:var(--ink-soft);width:100%;">Фото для заданий (по порядку). Сколько блоков — столько и фото. Можно выбрать сразу все.</label>
+    <div class="field-row" id="aiImagesBlock" style="align-items:flex-start;flex-direction:column;">
+      <label style="font-size:12px;color:var(--ink-soft);width:100%;">Фото для заданий. Можно выбрать сразу все — разойдутся по порядку.</label>
       <input type="file" id="aiImagesInput" accept="image/*" multiple style="width:100%;">
       <div id="aiImagesPreview" class="task-image-preview-list" style="margin-top:8px;"></div>
-      <small class="help" style="margin-top:4px;">Фото разойдутся по заданиям: 1-е фото → 1-е задание, 2-е → 2-е и т.д. Если фото меньше — остальные задания будут без фото.</small>
+      <small class="help" style="margin-top:4px;">Загрузите фото, затем нажмите «Распределить фото по заданиям» — там можно указать, каким заданиям фото не нужны.</small>
+      <button type="button" class="btn btn-sm btn-ghost" id="aiAssignPhotosBtn" style="margin-top:8px;">🗂 Распределить фото по заданиям</button>
+      <div id="aiPhotoAssignPanel" style="display:none;width:100%;margin-top:10px;"></div>
     </div>
     <div class="field-row">
       <label style="font-size:12px;color:var(--ink-soft);width:100%;">Доступно для учеников</label>
@@ -5187,6 +5581,75 @@ function buildAIBuilder() {
     renderAiImagesPreview();
   };
 
+  // [+AIPHOTO] — распределение фоток по заданиям
+  let aiPhotoAssignment = []; // массив: для каждого задания индекс фото в aiImages или -1
+  const aiAssignPhotosBtn = box.querySelector('#aiAssignPhotosBtn');
+  const aiPhotoAssignPanel = box.querySelector('#aiPhotoAssignPanel');
+
+  function parseAiBlocks() {
+    const rawText = box.querySelector('#aiInput').value;
+    return rawText.split(/\n\s*#\s*\n/).map(b => b.trim()).filter(b => b.length > 0);
+  }
+  function defaultAssignment() {
+    const blocks = parseAiBlocks();
+    const arr = [];
+    for (let i = 0; i < blocks.length; i++) {
+      arr.push(i < aiImages.length ? i : -1);
+    }
+    return arr;
+  }
+  function renderPhotoAssignPanel() {
+    const blocks = parseAiBlocks();
+    if (blocks.length === 0) {
+      aiPhotoAssignPanel.innerHTML = '<div class="empty-note" style="padding:12px;">Сначала введите задания в поле выше (разделяйте их символом # на отдельной строке).</div>';
+      return;
+    }
+    // Синхронизируем длину
+    while (aiPhotoAssignment.length < blocks.length) aiPhotoAssignment.push(-1);
+    if (aiPhotoAssignment.length > blocks.length) aiPhotoAssignment = aiPhotoAssignment.slice(0, blocks.length);
+    let html = '<div style="background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;">';
+    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;"><b style="font-size:13px;">Распределение фото по заданиям (' + blocks.length + ')</b>';
+    html += '<div style="display:flex;gap:6px;"><button type="button" class="btn btn-sm btn-ghost" id="aiPhotoAutoBtn">Авто (по порядку)</button><button type="button" class="btn btn-sm btn-ghost" id="aiPhotoClearBtn">Убрать все</button></div></div>';
+    html += '<div style="display:flex;flex-direction:column;gap:8px;">';
+    for (let i = 0; i < blocks.length; i++) {
+      const firstLine = blocks[i].split('\n')[0].split('|')[0].trim().slice(0, 50);
+      const opts = ['<option value="-1"' + (aiPhotoAssignment[i] === -1 ? ' selected' : '') + '>Без фото</option>'];
+      for (let j = 0; j < aiImages.length; j++) {
+        opts.push('<option value="' + j + '"' + (aiPhotoAssignment[i] === j ? ' selected' : '') + '>Фото ' + (j + 1) + '</option>');
+      }
+      const previewHtml = aiPhotoAssignment[i] >= 0 && aiImages[aiPhotoAssignment[i]]
+        ? '<img src="' + aiImages[aiPhotoAssignment[i]] + '" style="max-height:36px;border-radius:4px;border:1px solid var(--line);">'
+        : '<span style="font-size:11px;color:var(--ink-soft);">нет</span>';
+      html += '<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--surface);border-radius:8px;border:1px solid var(--line);">';
+      html += '<span style="font-size:12px;font-weight:700;min-width:60px;">Задание ' + (i + 1) + '</span>';
+      html += '<span style="flex:1;font-size:12px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(firstLine) + '</span>';
+      html += '<select class="ai-photo-sel" data-idx="' + i + '" style="padding:4px 8px;border-radius:6px;border:1px solid var(--line);font-size:12px;background:var(--surface);color:var(--ink);">' + opts.join('') + '</select>';
+      html += '<span style="min-width:40px;text-align:center;">' + previewHtml + '</span>';
+      html += '</div>';
+    }
+    html += '</div></div>';
+    aiPhotoAssignPanel.innerHTML = html;
+    aiPhotoAssignPanel.querySelectorAll('.ai-photo-sel').forEach(sel => {
+      sel.onchange = () => {
+        aiPhotoAssignment[parseInt(sel.dataset.idx)] = parseInt(sel.value);
+        renderPhotoAssignPanel();
+      };
+    });
+    const autoBtn = aiPhotoAssignPanel.querySelector('#aiPhotoAutoBtn');
+    if (autoBtn) autoBtn.onclick = () => { aiPhotoAssignment = defaultAssignment(); renderPhotoAssignPanel(); };
+    const clearBtn = aiPhotoAssignPanel.querySelector('#aiPhotoClearBtn');
+    if (clearBtn) clearBtn.onclick = () => { aiPhotoAssignment = aiPhotoAssignment.map(() => -1); renderPhotoAssignPanel(); };
+  }
+  aiAssignPhotosBtn.onclick = () => {
+    if (aiPhotoAssignPanel.style.display === 'none') {
+      aiPhotoAssignment = defaultAssignment();
+      aiPhotoAssignPanel.style.display = 'block';
+      renderPhotoAssignPanel();
+    } else {
+      aiPhotoAssignPanel.style.display = 'none';
+    }
+  };
+
   box.querySelector('#aiGenerateBtn').onclick = async () => {
     const type = typeSel.value;
     const topicId = topicSel.value;
@@ -5204,7 +5667,16 @@ function buildAIBuilder() {
     if (!rawText) { msgDiv.textContent = 'Вставьте материалы.'; return; }
 
     const blocks = rawText.split(/\n\s*#\s*\n/).map(b => b.trim()).filter(b => b.length > 0);
-    const imagesForBlock = (i) => aiImages[i] ? [aiImages[i]] : [];
+    // Синхронизируем длину назначения
+    while (aiPhotoAssignment.length < blocks.length) aiPhotoAssignment.push(aiPhotoAssignment.length < aiImages.length ? aiPhotoAssignment.length : -1);
+    if (aiPhotoAssignment.length > blocks.length) aiPhotoAssignment = aiPhotoAssignment.slice(0, blocks.length);
+    const imagesForBlock = (i) => {
+      const idx = aiPhotoAssignment[i];
+      if (idx !== undefined && idx >= 0 && aiImages[idx]) return [aiImages[idx]];
+      // Fallback: если панель не открывали, используем старое поведение
+      if (aiPhotoAssignment.length === 0 && aiImages[i]) return [aiImages[i]];
+      return [];
+    };
 
     if (type === 'trainer') {
       const reactions = [];
@@ -5231,7 +5703,8 @@ function buildAIBuilder() {
       TRAINERS.push({ id, topicId, title, order: siblingsMax + 1, mode, taskType, allowModeChoice, randomOrder, reactions, randomOrderMap, fontSize, assignedTo: assignedTo.length > 0 ? assignedTo : null, isDraft: false, isLocked: false, scheduledRelease: null });
       await persistTrainers();
       msgDiv.textContent = `Тренажёр создан с ${reactions.length} реакциями!`; msgDiv.style.color = 'var(--ok)';
-      aiImages = []; renderAiImagesPreview();
+      aiImages = []; aiPhotoAssignment = []; renderAiImagesPreview();
+      aiPhotoAssignPanel.style.display = 'none';
     } else if (type === 'homework') {
       const tasks = [];
       for (let bi = 0; bi < blocks.length; bi++) {
@@ -5254,7 +5727,8 @@ function buildAIBuilder() {
       HOMEWORKS.push({ id, topicId, title, order: siblingsMax + 1, mode, taskType, allowModeChoice, randomOrder, tasks, randomOrderMap, fontSize, assignedTo: assignedTo.length > 0 ? assignedTo : null, isDraft: false, isLocked: false, scheduledRelease: null });
       await persistHomeworks();
       msgDiv.textContent = `Домашка создана с ${tasks.length} заданиями!`; msgDiv.style.color = 'var(--ok)';
-      aiImages = []; renderAiImagesPreview();
+      aiImages = []; aiPhotoAssignment = []; renderAiImagesPreview();
+      aiPhotoAssignPanel.style.display = 'none';
     } else if (type === 'lesson') {
       const lines = rawText.split('\n').filter(l => l.trim().length > 0);
       let description = '', videoUrl = '';
@@ -5758,8 +6232,8 @@ function openEditTrainerModal(trainerId) {
     <div class="field"><label>Отложенный выпуск (самарское время)</label><input type="datetime-local" id="editTrainerRelease" value="${trainer.scheduledRelease ? getSamaraDateString(trainer.scheduledRelease) : ''}"></div>
     <div class="field"><label>Примечание</label><textarea id="editTrainerNote" rows="2" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:14px;background:var(--bg);color:var(--ink);">${escapeHtml(trainer.customNote || '')}</textarea></div>
     <div class="field"><label style="font-size:13px;display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" id="editTrainerKeepNote" ${trainer.keepNote ? 'checked' : ''}> Не скрывать примечание после 1-го задания</label></div>
-    <div class="field"><label>Прикрепить картинку к примечанию (до 900 КБ)</label><input type="file" id="editTrainerNoteImage" accept="image/*"></div>
-    <div id="editTrainerNoteImagePreview"></div>
+    <div class="field"><label>Прикрепить картинки к примечанию (до 900 КБ, можно несколько)</label><input type="file" id="editTrainerNoteImage" accept="image/*" multiple></div>
+    <div id="editTrainerNoteImagePreview" class="task-image-preview-list"></div>
     <div class="field"><label>Доступно для учеников</label>
       <select id="editTrainerAssign" multiple style="height:80px;">
         <option value="">Все ученики</option>
@@ -5780,20 +6254,28 @@ function openEditTrainerModal(trainerId) {
 
   bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
 
-  let currentNoteImage = trainer.noteImage || null;
+  let currentNoteImages = (Array.isArray(trainer.noteImages) && trainer.noteImages.length > 0) ? [...trainer.noteImages] : (trainer.noteImage ? [trainer.noteImage] : []);
   const noteImageInput = modal.querySelector('#editTrainerNoteImage');
   const noteImagePreview = modal.querySelector('#editTrainerNoteImagePreview');
   function renderNoteImagePreview() {
-    if (currentNoteImage) {
-      noteImagePreview.innerHTML = `<div class="theory-file-preview"><img src="${currentNoteImage}" alt="" style="max-height:80px;"><button type="button" class="btn btn-sm btn-ghost" id="rmNoteImage">Убрать</button></div>`;
-      noteImagePreview.querySelector('#rmNoteImage').onclick = () => { currentNoteImage = null; noteImageInput.value = ''; renderNoteImagePreview(); };
-    } else { noteImagePreview.innerHTML = ''; }
+    noteImagePreview.innerHTML = currentNoteImages.map((src, idx) => `
+      <div class="task-image-preview-item">
+        <img src="${src}" alt="" style="max-height:60px;">
+        <button type="button" class="icon-btn danger rm-note-img" data-idx="${idx}" style="position:absolute;top:-8px;right:-8px;width:22px;height:22px;">✕</button>
+      </div>`).join('');
+    noteImagePreview.querySelectorAll('.rm-note-img').forEach(btn => {
+      btn.onclick = () => { currentNoteImages.splice(parseInt(btn.dataset.idx), 1); noteImageInput.value = ''; renderNoteImagePreview(); };
+    });
   }
   renderNoteImagePreview();
   noteImageInput.onchange = async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try { currentNoteImage = await compressTaskImageToDataUrl(f); renderNoteImagePreview(); }
-    catch (err) { alert('Не удалось загрузить картинку: ' + err.message); noteImageInput.value = ''; }
+    const files = Array.from(e.target.files); if (!files.length) return;
+    for (const f of files) {
+      try { currentNoteImages.push(await compressTaskImageToDataUrl(f)); }
+      catch (err) { alert('Не удалось загрузить картинку: ' + err.message); }
+    }
+    noteImageInput.value = '';
+    renderNoteImagePreview();
   };
 
   let rows = trainer.reactions.map(r => {
@@ -5909,7 +6391,8 @@ function openEditTrainerModal(trainerId) {
     trainer.scheduledRelease = releaseDate ? getSamaraTimestamp(releaseDate) : null;
     trainer.customNote = customNote || '';
     trainer.keepNote = keepNote;
-    trainer.noteImage = currentNoteImage;
+    trainer.noteImages = currentNoteImages;
+    delete trainer.noteImage;
     trainer.assignedTo = assignedTo.length > 0 ? assignedTo : null;
     trainer.reactions = newReactions;
     await persistTrainers();
@@ -6081,8 +6564,8 @@ function openEditLessonModal(lessonId) {
         <div class="field"><label>Отложенный выпуск (самарское время)</label><input type="datetime-local" id="editHomeworkRelease" value="${homework.scheduledRelease ? getSamaraDateString(homework.scheduledRelease) : ''}"></div>
         <div class="field"><label>Примечание</label><textarea id="editHomeworkNote" rows="2" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);font-family:inherit;font-size:14px;background:var(--bg);color:var(--ink);">${escapeHtml(homework.customNote || '')}</textarea></div>
         <div class="field"><label style="font-size:13px;display:flex;gap:8px;align-items:center;cursor:pointer;"><input type="checkbox" id="editHomeworkKeepNote" ${homework.keepNote ? 'checked' : ''}> Не скрывать примечание после 1-го задания</label></div>
-        <div class="field"><label>Прикрепить картинку к примечанию (до 900 КБ)</label><input type="file" id="editHomeworkNoteImage" accept="image/*"></div>
-        <div id="editHomeworkNoteImagePreview"></div>
+        <div class="field"><label>Прикрепить картинки к примечанию (до 900 КБ, можно несколько)</label><input type="file" id="editHomeworkNoteImage" accept="image/*" multiple></div>
+        <div id="editHomeworkNoteImagePreview" class="task-image-preview-list"></div>
         <div class="field"><label>Доступно для учеников</label>
           <select id="editHomeworkAssign" multiple style="height:80px;">
             <option value="">Все ученики</option>
@@ -6103,20 +6586,28 @@ function openEditLessonModal(lessonId) {
 
       bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
 
-      let currentNoteImage = homework.noteImage || null;
+      let currentNoteImages = (Array.isArray(homework.noteImages) && homework.noteImages.length > 0) ? [...homework.noteImages] : (homework.noteImage ? [homework.noteImage] : []);
       const noteImageInput = modal.querySelector('#editHomeworkNoteImage');
       const noteImagePreview = modal.querySelector('#editHomeworkNoteImagePreview');
       function renderNoteImagePreview() {
-        if (currentNoteImage) {
-          noteImagePreview.innerHTML = `<div class="theory-file-preview"><img src="${currentNoteImage}" alt="" style="max-height:80px;"><button type="button" class="btn btn-sm btn-ghost" id="rmNoteImage">Убрать</button></div>`;
-          noteImagePreview.querySelector('#rmNoteImage').onclick = () => { currentNoteImage = null; noteImageInput.value = ''; renderNoteImagePreview(); };
-        } else { noteImagePreview.innerHTML = ''; }
+        noteImagePreview.innerHTML = currentNoteImages.map((src, idx) => `
+          <div class="task-image-preview-item">
+            <img src="${src}" alt="" style="max-height:60px;">
+            <button type="button" class="icon-btn danger rm-note-img" data-idx="${idx}" style="position:absolute;top:-8px;right:-8px;width:22px;height:22px;">✕</button>
+          </div>`).join('');
+        noteImagePreview.querySelectorAll('.rm-note-img').forEach(btn => {
+          btn.onclick = () => { currentNoteImages.splice(parseInt(btn.dataset.idx), 1); noteImageInput.value = ''; renderNoteImagePreview(); };
+        });
       }
       renderNoteImagePreview();
       noteImageInput.onchange = async (e) => {
-        const f = e.target.files[0]; if (!f) return;
-        try { currentNoteImage = await compressTaskImageToDataUrl(f); renderNoteImagePreview(); }
-        catch (err) { alert('Не удалось загрузить картинку: ' + err.message); noteImageInput.value = ''; }
+        const files = Array.from(e.target.files); if (!files.length) return;
+        for (const f of files) {
+          try { currentNoteImages.push(await compressTaskImageToDataUrl(f)); }
+          catch (err) { alert('Не удалось загрузить картинку: ' + err.message); }
+        }
+        noteImageInput.value = '';
+        renderNoteImagePreview();
       };
 
       let rows = homework.tasks ? homework.tasks.map(t => ({ ...t, images: getTaskImages(t), html: t.htmlContent || '', rowFontSize: t.fontSize || '' })) : [{ question: '', answer: '', explanation: '', options: [], images: [], html: '', rowFontSize: '' }];
@@ -6220,7 +6711,8 @@ function openEditLessonModal(lessonId) {
         homework.scheduledRelease = releaseDate ? getSamaraTimestamp(releaseDate) : null;
         homework.customNote = customNote || '';
         homework.keepNote = keepNote;
-        homework.noteImage = currentNoteImage;
+        homework.noteImages = currentNoteImages;
+        delete homework.noteImage;
         homework.assignedTo = assignedTo.length > 0 ? assignedTo : null;
         homework.tasks = tasks;
         await persistHomeworks();
@@ -6252,6 +6744,1417 @@ function openEditLessonModal(lessonId) {
         renderPlatformsBar();
       }
     })();
+
+    // ============================================================
+    // 26. ДОСКА ДЛЯ РЕШЕНИЙ (WHITEBOARD) — Touchnotes-стиль
+    // ============================================================
+    const WB_DEFAULT_COLORS = ['#14181f', '#e0473a', '#1a9f6c', '#2563eb', '#d97706', '#7c3aed', '#db2777', '#ffffff'];
+
+    let wbState = {
+      sheets: [],
+      currentSheetIdx: 0,
+      tool: 'pen',
+      color: '#14181f',
+      size: 3,
+      fontSize: 22,
+      visible: false,
+      minimized: false,
+      pos: { x: 80, y: 80 },
+      dim: { w: 720, h: 520 },
+      selectedIds: [],
+      clipboard: [],
+      history: [],
+      pan: { x: 0, y: 0 },
+      zoom: 1,
+    };
+
+    function wbUserKey() {
+      if (!CURRENT_USER) return 'anon';
+      if (CURRENT_USER.isTeacher && TEACH_MODE) return 'teach_' + currentPlatform;
+      return CURRENT_USER.key || 'anon';
+    }
+    function wbStorageKey() { return 'chem_wb_' + currentPlatform + '_' + wbUserKey(); }
+    function wbGenId() { return 'o_' + Date.now() + '_' + Math.floor(Math.random() * 10000); }
+    function wbCurrentSheet() { return wbState.sheets[wbState.currentSheetIdx]; }
+
+    function wbNewSheet(name) {
+      return { id: 's_' + Date.now() + '_' + Math.floor(Math.random()*1000), name: name || ('Лист 1'), objects: [], background: 'grid', lastUsed: Date.now() };
+    }
+    const WB_SHEET_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 дней
+    function wbPruneOldSheets() {
+      const now = Date.now();
+      const before = wbState.sheets.length;
+      wbState.sheets = wbState.sheets.filter(s => {
+        const last = s.lastUsed || s.createdAt || 0;
+        return (now - last) < WB_SHEET_TTL_MS;
+      });
+      if (wbState.sheets.length === 0) wbState.sheets = [wbNewSheet('Лист 1')];
+      if (wbState.currentSheetIdx >= wbState.sheets.length) wbState.currentSheetIdx = wbState.sheets.length - 1;
+      return before !== wbState.sheets.length;
+    }
+    function wbTouchSheet() {
+      const s = wbCurrentSheet();
+      if (s) s.lastUsed = Date.now();
+    }
+
+    function wbSaveState() {
+      try {
+        localStorage.setItem(wbStorageKey(), JSON.stringify({
+          sheets: wbState.sheets,
+          currentSheetIdx: wbState.currentSheetIdx,
+          pos: wbState.pos, dim: wbState.dim,
+          color: wbState.color, size: wbState.size, fontSize: wbState.fontSize,
+          pan: wbState.pan, zoom: wbState.zoom
+        }));
+      } catch(e) { console.warn('WB save', e); }
+    }
+
+    function wbLoadState() {
+      try {
+        const raw = localStorage.getItem(wbStorageKey());
+        if (!raw) {
+          wbState.sheets = [wbNewSheet('Лист 1')];
+          return;
+        }
+        const data = JSON.parse(raw);
+        if (Array.isArray(data.sheets) && data.sheets.length > 0) {
+          wbState.sheets = data.sheets.map(s => {
+            if (!s.background) s.background = 'grid';
+            if (!Array.isArray(s.objects)) s.objects = [];
+            return s;
+          });
+        } else {
+          wbState.sheets = [wbNewSheet('Лист 1')];
+        }
+        if (typeof data.currentSheetIdx === 'number') wbState.currentSheetIdx = Math.min(data.currentSheetIdx, wbState.sheets.length - 1);
+        if (data.pos) wbState.pos = data.pos;
+        if (data.dim) wbState.dim = data.dim;
+        if (data.color) wbState.color = data.color;
+        if (data.size) wbState.size = data.size;
+        if (data.fontSize) wbState.fontSize = data.fontSize;
+        if (data.pan) wbState.pan = data.pan;
+        if (typeof data.zoom === 'number') wbState.zoom = data.zoom;
+        // Удалить листы, не использовавшиеся 7 дней
+        const pruned = wbPruneOldSheets();
+        if (pruned) wbSaveState();
+      } catch(e) {
+        wbState.sheets = [wbNewSheet('Лист 1')];
+      }
+    }
+
+    // ====== Геометрия ======
+    function wbGetBBox(obj) {
+      if (!obj) return { x: 0, y: 0, w: 0, h: 0 };
+      if (obj.type === 'path') {
+        if (!obj.points || obj.points.length === 0) return { x: 0, y: 0, w: 0, h: 0 };
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of obj.points) {
+          minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+          maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+        }
+        const pad = (obj.size || 4) / 2 + 4;
+        return { x: minX - pad, y: minY - pad, w: (maxX - minX) + pad * 2, h: (maxY - minY) + pad * 2 };
+      }
+      if (obj.type === 'text') {
+        const lines = (obj.text || '').split('\n');
+        const lineH = obj.fontSize * 1.25;
+        const maxW = Math.max(20, ...lines.map(l => l.length * obj.fontSize * 0.55));
+        return { x: obj.x - 2, y: obj.y - 2, w: maxW + 4, h: lines.length * lineH + 4 };
+      }
+      return { x: 0, y: 0, w: 0, h: 0 };
+    }
+
+    function wbMoveObject(obj, dx, dy) {
+      if (!obj) return;
+      if (obj.type === 'path') {
+        for (const p of obj.points) { p.x += dx; p.y += dy; }
+      } else if (obj.type === 'text') {
+        obj.x += dx; obj.y += dy;
+      }
+    }
+    // Масштабирование группы объектов относительно центра
+    function wbScaleObjects(objs, scaleFactor) {
+      if (!objs || objs.length === 0) return;
+      let cx = 0, cy = 0, count = 0;
+      for (const obj of objs) {
+        const bb = wbGetBBox(obj);
+        cx += bb.x + bb.w / 2;
+        cy += bb.y + bb.h / 2;
+        count++;
+      }
+      if (count === 0) return;
+      cx /= count; cy /= count;
+      for (const obj of objs) {
+        if (obj.type === 'path') {
+          for (const p of obj.points) {
+            p.x = cx + (p.x - cx) * scaleFactor;
+            p.y = cy + (p.y - cy) * scaleFactor;
+          }
+          if (obj.size) obj.size = Math.max(0.5, obj.size * scaleFactor);
+        } else if (obj.type === 'text') {
+          obj.x = cx + (obj.x - cx) * scaleFactor;
+          obj.y = cy + (obj.y - cy) * scaleFactor;
+          if (obj.fontSize) obj.fontSize = Math.max(4, obj.fontSize * scaleFactor);
+        }
+      }
+    }
+    // Получить общий bbox группы объектов
+    function wbGetGroupBBox(objs) {
+      if (!objs || objs.length === 0) return { x: 0, y: 0, w: 0, h: 0 };
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const obj of objs) {
+        const bb = wbGetBBox(obj);
+        minX = Math.min(minX, bb.x); minY = Math.min(minY, bb.y);
+        maxX = Math.max(maxX, bb.x + bb.w); maxY = Math.max(maxY, bb.y + bb.h);
+      }
+      const pad = 6 / wbState.zoom;
+      return { x: minX - pad, y: minY - pad, w: (maxX - minX) + pad * 2, h: (maxY - minY) + pad * 2 };
+    }
+
+    function wbCloneObject(obj) {
+      const copy = JSON.parse(JSON.stringify(obj));
+      copy.id = wbGenId();
+      if (copy.type === 'path') {
+        copy.points = copy.points.map(p => ({ x: p.x + 20, y: p.y + 20 }));
+      } else if (copy.type === 'text') {
+        copy.x += 20; copy.y += 20;
+      }
+      return copy;
+    }
+
+    // ====== Преобразование координат ======
+    // World → Screen (CSS px относительно canvas)
+    function wbWorldToScreen(wx, wy) {
+      return { x: wx * wbState.zoom + wbState.pan.x, y: wy * wbState.zoom + wbState.pan.y };
+    }
+    // Screen (CSS px относительно canvas) → World
+    function wbScreenToWorld(sx, sy) {
+      return { x: (sx - wbState.pan.x) / wbState.zoom, y: (sy - wbState.pan.y) / wbState.zoom };
+    }
+    function wbGetCanvasPos(e) {
+      const canvas = document.getElementById('wbCanvas');
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : (e.changedTouches ? e.changedTouches[0].clientX : e.clientX);
+      const clientY = e.touches ? e.touches[0].clientY : (e.changedTouches ? e.changedTouches[0].clientY : e.clientY);
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      return wbScreenToWorld(sx, sy);
+    }
+
+    // ====== Точный Hit-Test (по расстоянию до линии, а не по огромному BBox) ======
+    function wbDistToSegment(p, v, w) {
+      const l2 = (v.x - w.x) ** 2 + (v.y - w.y) ** 2;
+      if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+      let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+    }
+
+    function wbHitObjectExact(obj, x, y, radius = 10) {
+      if (!obj) return false;
+      const hitRadius = radius / wbState.zoom;
+      if (obj.type === 'path') {
+        const pts = obj.points || [];
+        if (pts.length === 0) return false;
+        const strokeRadius = (obj.size || 3) / 2 + hitRadius;
+        if (pts.length === 1) {
+          return Math.hypot(x - pts[0].x, y - pts[0].y) <= strokeRadius;
+        }
+        for (let i = 0; i < pts.length - 1; i++) {
+          if (wbDistToSegment({ x, y }, pts[i], pts[i + 1]) <= strokeRadius) return true;
+        }
+        return false;
+      }
+      if (obj.type === 'text') {
+        const bb = wbGetBBox(obj);
+        return x >= bb.x && x <= bb.x + bb.w && y >= bb.y && y <= bb.y + bb.h;
+      }
+      return false;
+    }
+
+    function wbHitTest(x, y) {
+      const sheet = wbCurrentSheet();
+      if (!sheet) return null;
+      for (let i = sheet.objects.length - 1; i >= 0; i--) {
+        const obj = sheet.objects[i];
+        if (wbHitObjectExact(obj, x, y, 10)) return obj;
+      }
+      return null;
+    }
+
+    // Проверка попадания в scale handle — увеличенная зона для пальца (28px)
+    function wbHitScaleHandle(x, y) {
+      if (wbState.selectedIds.length === 0) return false;
+      const sheet = wbCurrentSheet();
+      const objs = sheet.objects.filter(o => wbState.selectedIds.includes(o.id));
+      if (objs.length === 0) return false;
+      const gbb = wbGetGroupBBox(objs);
+      const hx = gbb.x + gbb.w, hy = gbb.y + gbb.h;
+      const r = 28 / wbState.zoom;
+      return Math.hypot(x - hx, y - hy) <= r;
+    }
+
+    // ====== Point in polygon (ray casting) ======
+    function wbPointInPolygon(point, polygon) {
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const xi = polygon[i].x, yi = polygon[i].y;
+        const xj = polygon[j].x, yj = polygon[j].y;
+        const intersect = ((yi > point.y) !== (yj > point.y)) &&
+          (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+    function wbObjectInPolygon(obj, polygon) {
+      if (obj.type === 'path') {
+        return obj.points.some(p => wbPointInPolygon(p, polygon));
+      }
+      if (obj.type === 'text') {
+        const bb = wbGetBBox(obj);
+        // Проверяем углы и центр
+        const pts = [
+          { x: bb.x, y: bb.y },
+          { x: bb.x + bb.w, y: bb.y },
+          { x: bb.x, y: bb.y + bb.h },
+          { x: bb.x + bb.w, y: bb.y + bb.h },
+          { x: bb.x + bb.w / 2, y: bb.y + bb.h / 2 }
+        ];
+        return pts.some(p => wbPointInPolygon(p, polygon));
+      }
+      return false;
+    }
+
+    // ====== Рендер ======
+    function wbResizeCanvas() {
+      const wrap = document.getElementById('wbCanvasWrap');
+      const canvas = document.getElementById('wbCanvas');
+      if (!wrap || !canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      if (w === 0 || h === 0) return;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      wbRenderCanvas();
+    }
+
+    function wbDrawGrid(ctx, viewW, viewH) {
+      const step = 40;
+      // Видимая мировая область
+      const startX = -wbState.pan.x / wbState.zoom;
+      const startY = -wbState.pan.y / wbState.zoom;
+      const endX = startX + viewW / wbState.zoom;
+      const endY = startY + viewH / wbState.zoom;
+      const firstX = Math.floor(startX / step) * step;
+      const firstY = Math.floor(startY / step) * step;
+      ctx.strokeStyle = '#eef0f3';
+      ctx.lineWidth = 1 / wbState.zoom;
+      ctx.beginPath();
+      for (let x = firstX; x <= endX; x += step) {
+        ctx.moveTo(x, startY); ctx.lineTo(x, endY);
+      }
+      for (let y = firstY; y <= endY; y += step) {
+        ctx.moveTo(startX, y); ctx.lineTo(endX, y);
+      }
+      ctx.stroke();
+    }
+
+    function wbDrawObject(ctx, obj) {
+      if (obj.type === 'path') {
+        const pts = obj.points || [];
+        if (pts.length === 0) return;
+        ctx.strokeStyle = obj.color;
+        ctx.lineWidth = obj.size;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (pts.length === 1) {
+          ctx.fillStyle = obj.color;
+          ctx.beginPath();
+          ctx.arc(pts[0].x, pts[0].y, Math.max(0.5, obj.size / 2), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          // Сглаживание через quadraticCurveTo
+          for (let i = 1; i < pts.length - 1; i++) {
+            const midX = (pts[i].x + pts[i+1].x) / 2;
+            const midY = (pts[i].y + pts[i+1].y) / 2;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+          }
+          ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+          ctx.stroke();
+        }
+      } else if (obj.type === 'text') {
+        ctx.fillStyle = obj.color;
+        ctx.font = obj.fontSize + 'px Manrope, sans-serif';
+        ctx.textBaseline = 'top';
+        const lines = (obj.text || '').split('\n');
+        for (let i = 0; i < lines.length; i++) {
+          ctx.fillText(lines[i], obj.x, obj.y + i * obj.fontSize * 1.25);
+        }
+      }
+    }
+
+    function wbDrawSelection(ctx, obj) {
+      const bb = wbGetBBox(obj);
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 1.5 / wbState.zoom;
+      ctx.setLineDash([6 / wbState.zoom, 4 / wbState.zoom]);
+      ctx.strokeRect(bb.x, bb.y, bb.w, bb.h);
+      ctx.setLineDash([]);
+    }
+    // Рисует общий bbox + крупный scale handle для группы выделенных
+    function wbDrawGroupSelection(ctx) {
+      if (wbState.selectedIds.length === 0) return;
+      const sheet = wbCurrentSheet();
+      const objs = sheet.objects.filter(o => wbState.selectedIds.includes(o.id));
+      if (objs.length === 0) return;
+      const gbb = wbGetGroupBBox(objs);
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 1.5 / wbState.zoom;
+      ctx.setLineDash([6 / wbState.zoom, 4 / wbState.zoom]);
+      ctx.strokeRect(gbb.x, gbb.y, gbb.w, gbb.h);
+      ctx.setLineDash([]);
+      // Крупный маркер масштабирования в правом нижнем углу (11px — удобно для пальца)
+      const hx = gbb.x + gbb.w, hy = gbb.y + gbb.h;
+      ctx.fillStyle = '#3b82f6';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5 / wbState.zoom;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 11 / wbState.zoom, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    function wbDrawLasso(ctx, polygon) {
+      if (polygon.length < 2) return;
+      ctx.strokeStyle = '#3b82f6';
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.08)';
+      ctx.lineWidth = 1.5 / wbState.zoom;
+      ctx.setLineDash([8 / wbState.zoom, 5 / wbState.zoom]);
+      ctx.beginPath();
+      ctx.moveTo(polygon[0].x, polygon[0].y);
+      for (let i = 1; i < polygon.length; i++) ctx.lineTo(polygon[i].x, polygon[i].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function wbRenderCanvas() {
+      const canvas = document.getElementById('wbCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const viewW = canvas.width / dpr;
+      const viewH = canvas.height / dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.translate(wbState.pan.x, wbState.pan.y);
+      ctx.scale(wbState.zoom, wbState.zoom);
+      const sheet = wbCurrentSheet();
+      if (sheet && sheet.background !== 'blank') wbDrawGrid(ctx, viewW, viewH);
+      if (sheet) {
+        for (const obj of sheet.objects) {
+          wbDrawObject(ctx, obj);
+        }
+        // Групповое выделение рисуем поверх всех объектов
+        if (wbState.selectedIds.length > 0) wbDrawGroupSelection(ctx);
+      }
+      if (wbCurrentLasso && wbCurrentLasso.length > 1) wbDrawLasso(ctx, wbCurrentLasso);
+      // Обновим zoom info
+      const zi = document.getElementById('wbZoomInfo');
+      if (zi) zi.textContent = Math.round(wbState.zoom * 100) + '%';
+    }
+
+    // ====== Состояние ввода ======
+    let wbDrawing = false;
+    let wbCurrentPath = null;
+    let wbCurrentLasso = null;
+    let wbIsDragging = false;
+    let wbDragLastPos = null;
+    let wbLastEraserPos = null;
+    let wbPanning = false;
+    let wbPanStart = null;
+    let wbTouchGesture = null;
+    let wbIsScaling = false;
+    let wbScaleStart = null;
+
+    function wbSnapshotForUndo() {
+      const sheet = wbCurrentSheet();
+      if (!sheet) return;
+      wbState.history.push(JSON.parse(JSON.stringify(sheet.objects)));
+      if (wbState.history.length > 50) wbState.history.shift();
+    }
+    function wbUndo() {
+      if (wbState.history.length === 0) return;
+      const sheet = wbCurrentSheet();
+      if (!sheet) return;
+      sheet.objects = wbState.history.pop();
+      wbState.selectedIds = [];
+      wbSaveState();
+      wbRenderCanvas();
+    }
+
+    function wbGetTouchDist(e) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      return Math.hypot(dx, dy);
+    }
+    function wbGetTouchMid(e) {
+      const canvas = document.getElementById('wbCanvas');
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left,
+        y: (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top
+      };
+    }
+
+    function wbZoomAt(sx, sy, factor) {
+      const newZoom = Math.max(0.2, Math.min(8, wbState.zoom * factor));
+      const ratio = newZoom / wbState.zoom;
+      wbState.pan.x = sx - (sx - wbState.pan.x) * ratio;
+      wbState.pan.y = sy - (sy - wbState.pan.y) * ratio;
+      wbState.zoom = newZoom;
+      wbRenderCanvas();
+    }
+
+    function wbOnPointerDown(e) {
+      if (e.button !== undefined && e.button !== 0 && e.button !== 1) return;
+      e.preventDefault();
+      // Средняя кнопка мыши, инструмент "hand" или зажатый пробел = pan
+      if (e.button === 1 || wbState.tool === 'hand' || window.__wbSpacePan) {
+        wbPanning = true;
+        const cx = e.clientX, cy = e.clientY;
+        wbPanStart = { x: cx, y: cy, panX: wbState.pan.x, panY: wbState.pan.y };
+        const wrap = document.getElementById('wbCanvasWrap');
+        if (wrap) { wrap.classList.add('cursor-grabbing'); }
+        return;
+      }
+      const pos = wbGetCanvasPos(e);
+      wbTouchSheet();
+      if (wbState.tool === 'pen') {
+        wbSnapshotForUndo();
+        wbDrawing = true;
+        wbCurrentPath = { id: wbGenId(), type: 'path', points: [pos], color: wbState.color, size: wbState.size };
+        wbCurrentSheet().objects.push(wbCurrentPath);
+      } else if (wbState.tool === 'eraser') {
+        wbSnapshotForUndo();
+        wbDrawing = true;
+        wbLastEraserPos = pos;
+        const hit = wbHitTest(pos.x, pos.y);
+        if (hit) {
+          const sheet = wbCurrentSheet();
+          sheet.objects = sheet.objects.filter(o => o.id !== hit.id);
+          wbState.selectedIds = wbState.selectedIds.filter(id => id !== hit.id);
+          wbRenderCanvas();
+        }
+      } else if (wbState.tool === 'text') {
+        wbCreateTextInput(pos);
+      } else if (wbState.tool === 'lasso') {
+        // 1) Сначала проверяем попадание в ручку масштабирования
+        if (wbState.selectedIds.length > 0 && wbHitScaleHandle(pos.x, pos.y)) {
+          wbSnapshotForUndo();
+          wbIsScaling = true;
+          const selObjs = wbCurrentSheet().objects.filter(o => wbState.selectedIds.includes(o.id));
+          wbScaleStart = {
+            pos,
+            groupBBox: wbGetGroupBBox(selObjs),
+            originals: selObjs.map(o => JSON.parse(JSON.stringify(o)))
+          };
+          return;
+        }
+        // 2) Проверяем попадание внутрь всей пунктирной рамки выделения (чтобы удобно двигать пальцем)
+        if (wbState.selectedIds.length > 0) {
+          const selObjs = wbCurrentSheet().objects.filter(o => wbState.selectedIds.includes(o.id));
+          const gbb = wbGetGroupBBox(selObjs);
+          if (pos.x >= gbb.x && pos.x <= gbb.x + gbb.w && pos.y >= gbb.y && pos.y <= gbb.y + gbb.h) {
+            wbSnapshotForUndo();
+            wbIsDragging = true;
+            wbDragLastPos = pos;
+            return;
+          }
+          const hit = wbHitTest(pos.x, pos.y);
+          if (hit) {
+            wbSnapshotForUndo();
+            wbState.selectedIds = [hit.id];
+            wbIsDragging = true;
+            wbDragLastPos = pos;
+            wbRenderCanvas();
+            return;
+          }
+          wbState.selectedIds = [];
+        }
+        wbSnapshotForUndo();
+        wbDrawing = true;
+        wbCurrentLasso = [pos];
+        wbRenderCanvas();
+      } else if (wbState.tool === 'select') {
+        const hit = wbHitTest(pos.x, pos.y);
+        if (hit) {
+          wbSnapshotForUndo();
+          wbState.selectedIds = [hit.id];
+          wbIsDragging = true;
+          wbDragLastPos = pos;
+        } else {
+          wbState.selectedIds = [];
+        }
+        wbRenderCanvas();
+      }
+    }
+
+    function wbOnPointerMove(e) {
+      if (wbPanning) {
+        const cx = e.clientX, cy = e.clientY;
+        wbState.pan.x = wbPanStart.panX + (cx - wbPanStart.x);
+        wbState.pan.y = wbPanStart.panY + (cy - wbPanStart.y);
+        wbRenderCanvas();
+        return;
+      }
+      // ИСПРАВЛЕНО: добавлен !wbIsScaling, иначе масштабирование лассо не срабатывало
+      if (!wbDrawing && !wbIsDragging && !wbIsScaling) return;
+      e.preventDefault();
+      const pos = wbGetCanvasPos(e);
+      if (wbDrawing && wbState.tool === 'pen' && wbCurrentPath) {
+        const last = wbCurrentPath.points[wbCurrentPath.points.length - 1];
+        const dist = Math.hypot(pos.x - last.x, pos.y - last.y);
+        if (dist > 1.5 / wbState.zoom) {
+          wbCurrentPath.points.push(pos);
+          wbRenderCanvas();
+        }
+      } else if (wbDrawing && wbState.tool === 'eraser') {
+        // ИСПРАВЛЕНО: ластик проверяет касание самой линии, а не BBox
+        if (wbLastEraserPos) {
+          const dx = pos.x - wbLastEraserPos.x, dy = pos.y - wbLastEraserPos.y;
+          const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 3));
+          const sheet = wbCurrentSheet();
+          let changed = false;
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const px = wbLastEraserPos.x + dx * t;
+            const py = wbLastEraserPos.y + dy * t;
+            const before = sheet.objects.length;
+            sheet.objects = sheet.objects.filter(o => {
+              if (wbState.selectedIds.includes(o.id)) return true;
+              return !wbHitObjectExact(o, px, py, 12);
+            });
+            if (sheet.objects.length !== before) changed = true;
+          }
+          if (changed) wbRenderCanvas();
+        }
+        wbLastEraserPos = pos;
+      } else if (wbDrawing && wbState.tool === 'lasso' && wbCurrentLasso) {
+        const last = wbCurrentLasso[wbCurrentLasso.length - 1];
+        const dist = Math.hypot(pos.x - last.x, pos.y - last.y);
+        if (dist > 2 / wbState.zoom) {
+          wbCurrentLasso.push(pos);
+          wbRenderCanvas();
+        }
+      } else if (wbIsDragging && wbState.selectedIds.length > 0) {
+        const dx = pos.x - wbDragLastPos.x;
+        const dy = pos.y - wbDragLastPos.y;
+        const sheet = wbCurrentSheet();
+        for (const obj of sheet.objects) {
+          if (wbState.selectedIds.includes(obj.id)) wbMoveObject(obj, dx, dy);
+        }
+        wbDragLastPos = pos;
+        wbRenderCanvas();
+      } else if (wbIsScaling && wbScaleStart) {
+        const startBB = wbScaleStart.groupBBox;
+        const cx = startBB.x + startBB.w / 2;
+        const cy = startBB.y + startBB.h / 2;
+        const startDist = Math.hypot(wbScaleStart.pos.x - cx, wbScaleStart.pos.y - cy);
+        const curDist = Math.hypot(pos.x - cx, pos.y - cy);
+        if (startDist > 0.001 && wbScaleStart.originals) {
+          let scaleFactor = curDist / startDist;
+          scaleFactor = Math.max(0.15, Math.min(10, scaleFactor));
+          const sheet = wbCurrentSheet();
+          for (const obj of sheet.objects) {
+            if (wbState.selectedIds.includes(obj.id)) {
+              const orig = wbScaleStart.originals.find(o => o.id === obj.id);
+              if (orig) {
+                if (obj.type === 'path') {
+                  obj.points = JSON.parse(JSON.stringify(orig.points));
+                  obj.size = orig.size;
+                } else if (obj.type === 'text') {
+                  obj.x = orig.x; obj.y = orig.y; obj.fontSize = orig.fontSize;
+                }
+              }
+            }
+          }
+          const selectedObjs = sheet.objects.filter(o => wbState.selectedIds.includes(o.id));
+          wbScaleObjects(selectedObjs, scaleFactor);
+          wbRenderCanvas();
+        }
+      }
+    }
+
+    function wbOnPointerUp(e) {
+      if (wbPanning) {
+        wbPanning = false;
+        wbPanStart = null;
+        const wrap = document.getElementById('wbCanvasWrap');
+        if (wrap) wrap.classList.remove('cursor-grabbing');
+        wbTouchSheet();
+        wbSaveState();
+        return;
+      }
+      if (wbDrawing && wbState.tool === 'lasso' && wbCurrentLasso) {
+        if (wbCurrentLasso.length >= 3) {
+          const sheet = wbCurrentSheet();
+          const selected = sheet.objects.filter(o => wbObjectInPolygon(o, wbCurrentLasso));
+          wbState.selectedIds = selected.map(o => o.id);
+        }
+        wbCurrentLasso = null;
+        wbRenderCanvas();
+      }
+      if (wbDrawing || wbIsDragging || wbIsScaling) { wbTouchSheet(); wbSaveState(); }
+      wbDrawing = false;
+      wbCurrentPath = null;
+      wbIsDragging = false;
+      wbDragLastPos = null;
+      wbLastEraserPos = null;
+      wbIsScaling = false;
+      wbScaleStart = null;
+    }
+
+    // ====== Touch (multi-touch) ======
+    let wbActiveTouchId = null;
+    let wbPausedDrawing = null;
+    let wbStrokeStartTime = 0;
+    let wbBlockDrawUntilAllUp = false; // блокирует рисование, пока оба пальца не оторвутся
+
+    function wbOnTouchStart(e) {
+      e.preventDefault();
+      if (e.touches.length >= 2) {
+        wbBlockDrawUntilAllUp = true;
+        // Если первый палец за последние 150 мс успел поставить случайную точку — УДАЛЯЕМ её!
+        if (wbDrawing && wbCurrentPath) {
+          const isAccidental = (Date.now() - wbStrokeStartTime < 150) || wbCurrentPath.points.length <= 4;
+          if (isAccidental) {
+            const sheet = wbCurrentSheet();
+            if (sheet) sheet.objects = sheet.objects.filter(o => o.id !== wbCurrentPath.id);
+            if (wbState.history.length > 0) wbState.history.pop();
+          }
+        }
+        wbDrawing = false;
+        wbCurrentPath = null;
+        wbCurrentLasso = null;
+        wbIsDragging = false;
+        wbIsScaling = false;
+        wbDragLastPos = null;
+        wbRenderCanvas();
+        wbTouchGesture = {
+          startDist: wbGetTouchDist(e),
+          startMid: wbGetTouchMid(e),
+          startPan: { x: wbState.pan.x, y: wbState.pan.y },
+          startZoom: wbState.zoom
+        };
+      } else if (e.touches.length === 1 && !wbTouchGesture && !wbBlockDrawUntilAllUp) {
+        wbStrokeStartTime = Date.now();
+        const t = e.touches[0];
+        wbActiveTouchId = t.identifier;
+        wbOnPointerDown({ clientX: t.clientX, clientY: t.clientY, button: 0, preventDefault: () => {} });
+      }
+    }
+
+    function wbOnTouchMove(e) {
+      e.preventDefault();
+      if (wbTouchGesture && e.touches.length >= 2) {
+        const newDist = wbGetTouchDist(e);
+        const newMid = wbGetTouchMid(e);
+        const scale = newDist / wbTouchGesture.startDist;
+        const newZoom = Math.max(0.2, Math.min(8, wbTouchGesture.startZoom * scale));
+        const sm = wbTouchGesture.startMid;
+        const ratio = newZoom / wbTouchGesture.startZoom;
+        const dx = newMid.x - sm.x;
+        const dy = newMid.y - sm.y;
+        wbState.pan.x = sm.x - (sm.x - wbTouchGesture.startPan.x) * ratio + dx;
+        wbState.pan.y = sm.y - (sm.y - wbTouchGesture.startPan.y) * ratio + dy;
+        wbState.zoom = newZoom;
+        wbRenderCanvas();
+      } else if (e.touches.length === 1 && !wbTouchGesture && !wbBlockDrawUntilAllUp) {
+        const t = e.touches[0];
+        wbOnPointerMove({ clientX: t.clientX, clientY: t.clientY, preventDefault: () => {} });
+      }
+    }
+
+    function wbOnTouchEnd(e) {
+      if (e.touches.length === 0) {
+        if (wbTouchGesture) {
+          wbTouchGesture = null;
+          wbSaveState();
+        } else if (!wbBlockDrawUntilAllUp) {
+          const t = e.changedTouches[0];
+          wbOnPointerUp({ clientX: t.clientX, clientY: t.clientY });
+        }
+        wbBlockDrawUntilAllUp = false;
+        wbPausedDrawing = null;
+        wbActiveTouchId = null;
+      } else if (e.touches.length === 1) {
+        // Не начинаем рисовать, пока второй палец тоже не будет отпущен!
+        if (wbTouchGesture) {
+          wbTouchGesture = null;
+          wbSaveState();
+        }
+      }
+    }
+
+    // ====== Текстовый ввод ======
+    function wbCreateTextInput(worldPos) {
+      const wrap = document.getElementById('wbCanvasWrap');
+      if (!wrap) return;
+      const screenPos = wbWorldToScreen(worldPos.x, worldPos.y);
+      const input = document.createElement('textarea');
+      input.className = 'wb-text-input';
+      input.style.left = screenPos.x + 'px';
+      input.style.top = screenPos.y + 'px';
+      input.style.fontSize = (wbState.fontSize * wbState.zoom) + 'px';
+      input.style.color = wbState.color;
+      input.style.lineHeight = '1.25';
+      input.rows = 1;
+      input.placeholder = 'Текст…';
+      wrap.appendChild(input);
+      input.focus();
+      let committed = false;
+      function commit() {
+        if (committed) return; committed = true;
+        const txt = input.value.trim();
+        if (txt) {
+          wbSnapshotForUndo();
+          wbCurrentSheet().objects.push({
+            id: wbGenId(), type: 'text',
+            x: worldPos.x, y: worldPos.y,
+            text: txt, color: wbState.color, fontSize: wbState.fontSize
+          });
+          wbSaveState();
+        }
+        input.remove();
+        wbRenderCanvas();
+      }
+      input.onblur = commit;
+      input.onkeydown = (ev) => {
+        if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); commit(); }
+        if (ev.key === 'Escape') { committed = true; input.remove(); }
+      };
+    }
+
+    // ====== Инструменты ======
+    function wbSelectTool(tool) {
+      wbState.tool = tool;
+      document.querySelectorAll('.wb-tool[data-wb-tool]').forEach(b => b.classList.toggle('active', b.dataset.wbTool === tool));
+      if (tool !== 'lasso' && tool !== 'select') { wbState.selectedIds = []; }
+      const wrap = document.getElementById('wbCanvasWrap');
+      if (wrap) {
+        wrap.classList.remove('cursor-grab', 'cursor-grabbing');
+        if (tool === 'hand') wrap.classList.add('cursor-grab');
+      }
+      const canvas = document.getElementById('wbCanvas');
+      if (canvas) {
+        canvas.style.cursor = tool === 'pen' ? 'crosshair'
+          : tool === 'eraser' ? 'cell'
+          : tool === 'text' ? 'text'
+          : tool === 'hand' ? 'grab'
+          : 'default';
+      }
+      wbRenderCanvas();
+    }
+
+    function wbSetColor(color) {
+      wbState.color = color;
+      const pick = document.getElementById('wbColorPick');
+      if (pick) pick.value = color;
+      document.querySelectorAll('.wb-swatch').forEach(s => s.classList.toggle('active', s.dataset.color === color));
+      wbSaveState();
+    }
+    function wbSetSize(size) { wbState.size = parseInt(size); wbSaveState(); }
+
+    // ====== Zoom ======
+    function wbZoomIn() {
+      const wrap = document.getElementById('wbCanvasWrap');
+      wbZoomAt(wrap.clientWidth / 2, wrap.clientHeight / 2, 1.25);
+      wbSaveState();
+    }
+    function wbZoomOut() {
+      const wrap = document.getElementById('wbCanvasWrap');
+      wbZoomAt(wrap.clientWidth / 2, wrap.clientHeight / 2, 1 / 1.25);
+      wbSaveState();
+    }
+    function wbZoomReset() {
+      const wrap = document.getElementById('wbCanvasWrap');
+      const cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2;
+      const ratio = 1 / wbState.zoom;
+      wbState.pan.x = cx - (cx - wbState.pan.x) * ratio;
+      wbState.pan.y = cy - (cy - wbState.pan.y) * ratio;
+      wbState.zoom = 1;
+      wbRenderCanvas();
+      wbSaveState();
+    }
+
+    // ====== Фон ======
+    function wbToggleBackground() {
+      const sheet = wbCurrentSheet();
+      if (!sheet) return;
+      sheet.background = sheet.background === 'blank' ? 'grid' : 'blank';
+      wbSaveState();
+      wbRenderCanvas();
+      const btn = document.getElementById('wbBgBtn');
+      if (btn) {
+        btn.textContent = sheet.background === 'grid' ? '#' : '◯';
+        btn.title = sheet.background === 'grid' ? 'Фон: клетка (нажмите для пустого)' : 'Фон: пусто (нажмите для клетки)';
+      }
+    }
+    function wbUpdateBgBtn() {
+      const sheet = wbCurrentSheet();
+      const btn = document.getElementById('wbBgBtn');
+      if (btn && sheet) {
+        btn.textContent = sheet.background === 'grid' ? '#' : '◯';
+        btn.title = sheet.background === 'grid' ? 'Фон: клетка (нажмите для пустого)' : 'Фон: пусто (нажмите для клетки)';
+      }
+    }
+
+    // ====== Операции с объектами ======
+    function wbCopySelected() {
+      if (wbState.selectedIds.length === 0) { alert('Выделите объекты инструментом ✥ (Лассо) — обведите их пунктиром.'); return; }
+      const sheet = wbCurrentSheet();
+      wbState.clipboard = sheet.objects.filter(o => wbState.selectedIds.includes(o.id)).map(o => JSON.parse(JSON.stringify(o)));
+      alert('Скопировано: ' + wbState.clipboard.length + ' объект(ов). Нажмите 📋 для вставки.');
+    }
+    function wbPasteClipboard() {
+      if (!wbState.clipboard || wbState.clipboard.length === 0) { alert('Буфер пуст. Сначала скопируйте объекты ✥ (Лассо).'); return; }
+      wbSnapshotForUndo();
+      const newIds = [];
+      for (const obj of wbState.clipboard) {
+        const copy = wbCloneObject(obj);
+        wbCurrentSheet().objects.push(copy);
+        newIds.push(copy.id);
+      }
+      wbState.selectedIds = newIds;
+      // Переключаемся на лассо, чтобы вставленные объекты можно было сразу двигать
+      wbSelectTool('lasso');
+      wbTouchSheet();
+      wbSaveState();
+      wbRenderCanvas();
+    }
+    function wbDeleteSelected() {
+      if (wbState.selectedIds.length === 0) { alert('Выделите объекты инструментом ✥ (Лассо).'); return; }
+      const sheet = wbCurrentSheet();
+      wbSnapshotForUndo();
+      sheet.objects = sheet.objects.filter(o => !wbState.selectedIds.includes(o.id));
+      wbState.selectedIds = [];
+      wbSaveState();
+      wbRenderCanvas();
+    }
+    function wbScaleSelected(factor) {
+      if (wbState.selectedIds.length === 0) { alert('Выделите объекты инструментом ✥ (Лассо).'); return; }
+      const sheet = wbCurrentSheet();
+      const selectedObjs = sheet.objects.filter(o => wbState.selectedIds.includes(o.id));
+      if (selectedObjs.length === 0) return;
+      wbSnapshotForUndo();
+      wbScaleObjects(selectedObjs, factor);
+      wbSaveState();
+      wbRenderCanvas();
+    }
+
+    function wbClearCanvas() {
+      const sheet = wbCurrentSheet();
+      if (!sheet) return;
+      window.showConfirmModal('Очистить лист?', 'Все рисунки на этом листе будут удалены.', async () => {
+        wbSnapshotForUndo();
+        sheet.objects = [];
+        wbState.selectedIds = [];
+        wbSaveState();
+        wbRenderCanvas();
+      }, 'Очистить', 'btn-danger');
+    }
+
+    // ====== Листы ======
+    function wbAddSheet() {
+      const name = 'Лист ' + (wbState.sheets.length + 1);
+      const newSheet = wbNewSheet(name);
+      // Копируем фон с текущего листа для удобства
+      const cur = wbCurrentSheet();
+      if (cur) newSheet.background = cur.background;
+      wbState.sheets.push(newSheet);
+      wbState.currentSheetIdx = wbState.sheets.length - 1;
+      wbState.selectedIds = [];
+      // Сброс pan/zoom для нового листа
+      wbState.pan = { x: 0, y: 0 };
+      wbState.zoom = 1;
+      wbSaveState();
+      wbUpdateSheetUI();
+      wbUpdateBgBtn();
+      wbRenderCanvas();
+    }
+    function wbDelSheet() {
+      if (wbState.sheets.length <= 1) { alert('Должен остаться хотя бы один лист.'); return; }
+      window.showConfirmModal('Удалить лист?', 'Все рисунки на этом листе будут удалены.', async () => {
+        wbState.sheets.splice(wbState.currentSheetIdx, 1);
+        wbState.currentSheetIdx = Math.max(0, wbState.currentSheetIdx - 1);
+        wbState.selectedIds = [];
+        wbSaveState();
+        wbUpdateSheetUI();
+        wbUpdateBgBtn();
+        wbRenderCanvas();
+      }, 'Удалить', 'btn-danger');
+    }
+    function wbSwitchSheet(dir) {
+      const newIdx = wbState.currentSheetIdx + dir;
+      if (newIdx < 0 || newIdx >= wbState.sheets.length) return;
+      wbState.currentSheetIdx = newIdx;
+      wbState.selectedIds = [];
+      wbTouchSheet();
+      wbSaveState();
+      wbUpdateSheetUI();
+      wbUpdateBgBtn();
+      wbRenderCanvas();
+    }
+    function wbUpdateSheetUI() {
+      const sheet = wbCurrentSheet();
+      const nameEl = document.getElementById('wbSheetName');
+      if (nameEl && sheet) nameEl.textContent = (wbState.currentSheetIdx + 1) + '/' + wbState.sheets.length + ' · ' + sheet.name;
+    }
+
+    // ====== Скачать PNG ======
+    function wbDownloadPNG() {
+      const sheet = wbCurrentSheet();
+      if (!sheet) return;
+      // Вычислить bbox всех объектов
+      if (sheet.objects.length === 0) { alert('На листе нет объектов для сохранения.'); return; }
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const obj of sheet.objects) {
+        const bb = wbGetBBox(obj);
+        minX = Math.min(minX, bb.x); minY = Math.min(minY, bb.y);
+        maxX = Math.max(maxX, bb.x + bb.w); maxY = Math.max(maxY, bb.y + bb.h);
+      }
+      const pad = 40;
+      const w = Math.max(100, maxX - minX + pad * 2);
+      const h = Math.max(100, maxY - minY + pad * 2);
+      const tmp = document.createElement('canvas');
+      tmp.width = w; tmp.height = h;
+      const ctx = tmp.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+      if (sheet.background !== 'blank') {
+        ctx.strokeStyle = '#eef0f3'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+        for (let y = 0; y <= h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+        ctx.stroke();
+      }
+      ctx.translate(-minX + pad, -minY + pad);
+      for (const obj of sheet.objects) wbDrawObject(ctx, obj);
+      const link = document.createElement('a');
+      link.download = (sheet.name || 'list') + '.png';
+      link.href = tmp.toDataURL('image/png');
+      link.click();
+    }
+
+    // ====== Открыть/закрыть ======
+    function wbApplyPosDim() {
+      const modal = document.getElementById('wbModal');
+      if (!modal) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      // Адаптируем размеры, если окно сохранилось со слишком большими размерами с ПК
+      wbState.dim.w = Math.min(wbState.dim.w, vw - 16);
+      wbState.dim.h = Math.min(wbState.dim.h, vh - 16);
+      wbState.pos.x = Math.max(0, Math.min(vw - 80, wbState.pos.x));
+      wbState.pos.y = Math.max(0, Math.min(vh - 48, wbState.pos.y));
+      modal.style.left = wbState.pos.x + 'px';
+      modal.style.top = wbState.pos.y + 'px';
+      modal.style.width = wbState.dim.w + 'px';
+      modal.style.height = wbState.dim.h + 'px';
+    }
+    function wbOpen() {
+      wbState.visible = true;
+      wbLoadState();
+      const modal = document.getElementById('wbModal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.toggle('minimized', wbState.minimized);
+        wbApplyPosDim();
+      }
+      wbUpdateSheetUI();
+      wbUpdateBgBtn();
+      // Подождать применения размеров, потом resize canvas
+      setTimeout(() => {
+        wbResizeCanvas();
+      }, 50);
+      const minBtn = document.getElementById('wbMinBtn');
+      const expBtn = document.getElementById('wbExpandBtn');
+      if (minBtn) minBtn.style.display = wbState.minimized ? 'none' : '';
+      if (expBtn) expBtn.style.display = wbState.minimized ? '' : 'none';
+    }
+    function wbClose() {
+      wbState.visible = false;
+      const modal = document.getElementById('wbModal');
+      if (modal) modal.classList.add('hidden');
+      wbSaveState();
+    }
+    function wbMinimize() {
+      wbState.minimized = true;
+      const modal = document.getElementById('wbModal');
+      if (modal) modal.classList.add('minimized');
+      document.getElementById('wbMinBtn').style.display = 'none';
+      document.getElementById('wbExpandBtn').style.display = '';
+      wbSaveState();
+    }
+    function wbExpand() {
+      wbState.minimized = false;
+      const modal = document.getElementById('wbModal');
+      if (modal) modal.classList.remove('minimized');
+      document.getElementById('wbMinBtn').style.display = '';
+      document.getElementById('wbExpandBtn').style.display = 'none';
+      setTimeout(() => wbResizeCanvas(), 50);
+      wbSaveState();
+    }
+    window.wbToggle = function() {
+      if (wbState.visible) wbClose();
+      else wbOpen();
+    };
+
+    function wbShowToggleBtn() {
+      const btn = document.getElementById('wbToggleBtn');
+      if (!btn) return;
+      // Ученикам — только если wbEnabled !== false. Учителю в режиме Обучаю — всегда.
+      let shouldShow = false;
+      if (CURRENT_USER) {
+        if (CURRENT_USER.isTeacher && TEACH_MODE) shouldShow = true;
+        else if (!CURRENT_USER.isTeacher && CURRENT_USER.wbEnabled !== false) shouldShow = true;
+      }
+      btn.classList.toggle('hidden', !shouldShow);
+    }
+    function wbHideToggleBtn() {
+      const btn = document.getElementById('wbToggleBtn');
+      if (btn) btn.classList.add('hidden');
+    }
+
+    // ====== Drag/Resize ======
+    function wbInitDrag() {
+      const header = document.getElementById('wbHeader');
+      const modal = document.getElementById('wbModal');
+      if (!header || !modal) return;
+      header.style.touchAction = 'none';
+      
+      function startDrag(clientX, clientY) {
+        const rect = modal.getBoundingClientRect();
+        const offsetX = clientX - rect.left;
+        const offsetY = clientY - rect.top;
+        return { offsetX, offsetY };
+      }
+      function moveDrag(offsetX, offsetY, clientX, clientY) {
+        let x = clientX - offsetX;
+        let y = clientY - offsetY;
+        x = Math.max(-wbState.dim.w + 80, Math.min(window.innerWidth - 80, x));
+        y = Math.max(0, Math.min(window.innerHeight - 44, y));
+        wbState.pos = { x, y };
+        modal.style.left = x + 'px';
+        modal.style.top = y + 'px';
+      }
+      
+      // Pointer events (mouse + touch на десктопе)
+      header.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        e.preventDefault();
+        try { header.setPointerCapture(e.pointerId); } catch(err) {}
+        const { offsetX, offsetY } = startDrag(e.clientX, e.clientY);
+        function onMove(ev) { moveDrag(offsetX, offsetY, ev.clientX, ev.clientY); }
+        function onUp(ev) {
+          try { header.releasePointerCapture(ev.pointerId); } catch(err) {}
+          header.removeEventListener('pointermove', onMove);
+          header.removeEventListener('pointerup', onUp);
+          header.removeEventListener('pointercancel', onUp);
+          wbSaveState();
+        }
+        header.addEventListener('pointermove', onMove);
+        header.addEventListener('pointerup', onUp);
+        header.addEventListener('pointercancel', onUp);
+      });
+      
+      // Touch events (для надёжности на мобильных — если pointer events не сработают)
+      let touchDrag = null;
+      header.addEventListener('touchstart', (e) => {
+        if (e.target.closest('button')) return;
+        if (e.touches.length !== 1) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        touchDrag = startDrag(t.clientX, t.clientY);
+      }, { passive: false });
+      header.addEventListener('touchmove', (e) => {
+        if (!touchDrag || e.touches.length !== 1) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        moveDrag(touchDrag.offsetX, touchDrag.offsetY, t.clientX, t.clientY);
+      }, { passive: false });
+      header.addEventListener('touchend', () => {
+        if (touchDrag) { wbSaveState(); touchDrag = null; }
+      });
+      header.addEventListener('touchcancel', () => { touchDrag = null; });
+    }
+
+    function wbInitResize() {
+      const modal = document.getElementById('wbModal');
+      if (!modal) return;
+      function makeHandle(id, dirs) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.touchAction = 'none';
+        // Увеличиваем зону касания на телефонах, чтобы легко цеплять пальцем
+        if (dirs.length === 2) { el.style.width = '24px'; el.style.height = '24px'; }
+        else if (dirs.includes('n') || dirs.includes('s')) { el.style.height = '14px'; }
+        else { el.style.width = '14px'; }
+        
+        function doResize(sX, sY, sW, sH, sL, sT, clientX, clientY) {
+          const minW = 260, minH = 220;
+          let w = sW, h = sH, l = sL, t = sT;
+          const dX = clientX - sX, dY = clientY - sY;
+          if (dirs.includes('e')) w = Math.max(minW, Math.min(window.innerWidth - sL, sW + dX));
+          if (dirs.includes('s')) h = Math.max(minH, Math.min(window.innerHeight - sT, sH + dY));
+          if (dirs.includes('w')) {
+            w = Math.max(minW, Math.min(sL + sW, sW - dX));
+            l = sL + (sW - w);
+          }
+          if (dirs.includes('n')) {
+            h = Math.max(minH, Math.min(sT + sH, sH - dY));
+            t = Math.max(0, sT + (sH - h));
+          }
+          modal.style.width = w + 'px';
+          modal.style.height = h + 'px';
+          modal.style.left = l + 'px';
+          modal.style.top = t + 'px';
+          wbState.dim = { w, h };
+          wbState.pos = { x: l, y: t };
+          wbResizeCanvas();
+        }
+        
+        // Pointer events (mouse)
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          try { el.setPointerCapture(e.pointerId); } catch(err) {}
+          const sX = e.clientX, sY = e.clientY;
+          const sW = modal.offsetWidth, sH = modal.offsetHeight;
+          const sL = modal.offsetLeft, sT = modal.offsetTop;
+          function move(ev) { doResize(sX, sY, sW, sH, sL, sT, ev.clientX, ev.clientY); }
+          function end(ev) {
+            try { el.releasePointerCapture(ev.pointerId); } catch(err) {}
+            el.removeEventListener('pointermove', move);
+            el.removeEventListener('pointerup', end);
+            el.removeEventListener('pointercancel', end);
+            wbSaveState();
+          }
+          el.addEventListener('pointermove', move);
+          el.addEventListener('pointerup', end);
+          el.addEventListener('pointercancel', end);
+        });
+        
+        // Touch events (для надёжности на мобильных)
+        let touchResize = null;
+        el.addEventListener('touchstart', (e) => {
+          if (e.touches.length !== 1) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const t = e.touches[0];
+          touchResize = {
+            sX: t.clientX, sY: t.clientY,
+            sW: modal.offsetWidth, sH: modal.offsetHeight,
+            sL: modal.offsetLeft, sT: modal.offsetTop
+          };
+        }, { passive: false });
+        el.addEventListener('touchmove', (e) => {
+          if (!touchResize || e.touches.length !== 1) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const t = e.touches[0];
+          doResize(touchResize.sX, touchResize.sY, touchResize.sW, touchResize.sH, touchResize.sL, touchResize.sT, t.clientX, t.clientY);
+        }, { passive: false });
+        el.addEventListener('touchend', () => {
+          if (touchResize) { wbSaveState(); touchResize = null; }
+        });
+        el.addEventListener('touchcancel', () => { touchResize = null; });
+      }
+      makeHandle('wbResizer', ['e','s']);
+      makeHandle('wbResizeSW', ['w','s']);
+      makeHandle('wbResizeNE', ['e','n']);
+      makeHandle('wbResizeNW', ['w','n']);
+      makeHandle('wbResizeN', ['n']);
+      makeHandle('wbResizeS', ['s']);
+      makeHandle('wbResizeW', ['w']);
+      makeHandle('wbResizeE', ['e']);
+    }
+
+    // ====== Инициализация ======
+    function wbInit() {
+      const canvas = document.getElementById('wbCanvas');
+      if (!canvas) return;
+      canvas.style.touchAction = 'none';
+      // Mouse
+      canvas.addEventListener('mousedown', wbOnPointerDown);
+      canvas.addEventListener('mousemove', wbOnPointerMove);
+      window.addEventListener('mouseup', wbOnPointerUp);
+      // Touch
+      canvas.addEventListener('touchstart', wbOnTouchStart, { passive: false });
+      canvas.addEventListener('touchmove', wbOnTouchMove, { passive: false });
+      canvas.addEventListener('touchend', wbOnTouchEnd);
+      canvas.addEventListener('touchcancel', wbOnTouchEnd);
+      // Wheel: zoom (ctrl/cmd) или pan
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        if (e.ctrlKey || e.metaKey) {
+          const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+          wbZoomAt(mx, my, factor);
+          wbSaveState();
+        } else {
+          wbState.pan.x -= e.deltaX;
+          wbState.pan.y -= e.deltaY;
+          wbRenderCanvas();
+        }
+      }, { passive: false });
+
+      // Drag/Resize
+      wbInitDrag();
+      wbInitResize();
+
+      // Кнопки шапки
+      document.getElementById('wbCloseBtn').onclick = wbClose;
+      document.getElementById('wbMinBtn').onclick = wbMinimize;
+      document.getElementById('wbExpandBtn').onclick = wbExpand;
+
+      // Инструменты
+      document.querySelectorAll('.wb-tool[data-wb-tool]').forEach(btn => {
+        btn.onclick = () => wbSelectTool(btn.dataset.wbTool);
+      });
+      // Цвет
+      const swatchesEl = document.getElementById('wbSwatches');
+      WB_DEFAULT_COLORS.forEach(c => {
+        const sw = document.createElement('div');
+        sw.className = 'wb-swatch' + (c === wbState.color ? ' active' : '');
+        sw.style.background = c;
+        sw.dataset.color = c;
+        sw.title = c;
+        if (c === '#ffffff') sw.style.border = '2px solid var(--line)';
+        sw.onclick = () => wbSetColor(c);
+        swatchesEl.appendChild(sw);
+      });
+      document.getElementById('wbColorPick').oninput = (e) => wbSetColor(e.target.value);
+      const sizeRange = document.getElementById('wbSizeRange');
+      sizeRange.value = wbState.size;
+      sizeRange.oninput = (e) => wbSetSize(e.target.value);
+
+      // Zoom
+      document.getElementById('wbZoomInBtn').onclick = wbZoomIn;
+      document.getElementById('wbZoomOutBtn').onclick = wbZoomOut;
+      document.getElementById('wbZoomResetBtn').onclick = wbZoomReset;
+      document.getElementById('wbBgBtn').onclick = wbToggleBackground;
+
+      // Кнопки
+      document.getElementById('wbClearBtn').onclick = wbClearCanvas;
+      document.getElementById('wbSaveBtn').onclick = () => { wbSaveState(); alert('Сохранено!'); };
+      document.getElementById('wbDownloadBtn').onclick = wbDownloadPNG;
+      document.getElementById('wbUndoBtn').onclick = wbUndo;
+      document.getElementById('wbCopyBtn').onclick = wbCopySelected;
+      document.getElementById('wbPasteBtn').onclick = wbPasteClipboard;
+      document.getElementById('wbDelSelBtn').onclick = wbDeleteSelected;
+      document.getElementById('wbScaleUpBtn').onclick = () => wbScaleSelected(1.3);
+      document.getElementById('wbScaleDownBtn').onclick = () => wbScaleSelected(1 / 1.3);
+
+      // Листы
+      document.getElementById('wbAddSheet').onclick = wbAddSheet;
+      document.getElementById('wbDelSheet').onclick = wbDelSheet;
+      document.getElementById('wbPrevSheet').onclick = () => wbSwitchSheet(-1);
+      document.getElementById('wbNextSheet').onclick = () => wbSwitchSheet(1);
+
+      // Горячие клавиши
+      document.addEventListener('keydown', (e) => {
+        if (!wbState.visible || wbState.minimized) return;
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (wbState.selectedIds.length > 0) { e.preventDefault(); wbDeleteSelected(); }
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
+          if (wbState.selectedIds.length > 0) { e.preventDefault(); wbCopySelected(); }
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
+          e.preventDefault(); wbPasteClipboard();
+        } else if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+          e.preventDefault(); wbUndo();
+        } else if (e.key === ' ' && wbState.tool !== 'text') {
+          e.preventDefault();
+          // Пробел = временный hand
+          if (!window.__wbSpacePan) {
+            window.__wbSpacePan = true;
+            const wrap = document.getElementById('wbCanvasWrap');
+            if (wrap) wrap.classList.add('cursor-grab');
+          }
+        }
+      });
+      document.addEventListener('keyup', (e) => {
+        if (e.key === ' ') {
+          window.__wbSpacePan = false;
+          const wrap = document.getElementById('wbCanvasWrap');
+          if (wrap && wbState.tool !== 'hand') wrap.classList.remove('cursor-grab');
+        }
+      });
+
+      // Контекстное меню (долгий тап на телефоне) — выделить
+      canvas.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        const pos = wbGetCanvasPos(e);
+        const hit = wbHitTest(pos.x, pos.y);
+        if (hit) {
+          if (wbState.selectedIds.includes(hit.id)) {
+            wbState.selectedIds = wbState.selectedIds.filter(id => id !== hit.id);
+          } else {
+            wbState.selectedIds.push(hit.id);
+          }
+          wbRenderCanvas();
+        }
+      });
+
+      // ResizeObserver — пересоздавать canvas при изменении размера модалки
+      if (window.ResizeObserver) {
+        const ro = new ResizeObserver(() => {
+          if (wbState.visible && !wbState.minimized) wbResizeCanvas();
+        });
+        const wrap = document.getElementById('wbCanvasWrap');
+        if (wrap) ro.observe(wrap);
+      }
+      window.addEventListener('resize', () => {
+        if (wbState.visible) wbResizeCanvas();
+      });
+
+      // Инициализация состояния
+      if (!wbState.sheets || wbState.sheets.length === 0) {
+        wbState.sheets = [wbNewSheet('Лист 1')];
+      }
+      wbRenderCanvas();
+    }
+
+    window.wbOpen = wbOpen;
+    window.wbClose = wbClose;
+    window.wbMinimize = wbMinimize;
+    window.wbExpand = wbExpand;
+    window.wbSelectTool = wbSelectTool;
+    window.wbSetColor = wbSetColor;
+    window.wbSetSize = wbSetSize;
+    window.wbClearCanvas = wbClearCanvas;
+    window.wbAddSheet = wbAddSheet;
+    window.wbDelSheet = wbDelSheet;
+    window.wbSwitchSheet = wbSwitchSheet;
+    window.wbCopySelected = wbCopySelected;
+    window.wbPasteClipboard = wbPasteClipboard;
+    window.wbDeleteSelected = wbDeleteSelected;
+    window.wbUndo = wbUndo;
+    window.wbDownloadPNG = wbDownloadPNG;
+    window.wbZoomIn = wbZoomIn;
+    window.wbZoomOut = wbZoomOut;
+    window.wbZoomReset = wbZoomReset;
+    window.wbToggleBackground = wbToggleBackground;
 
     console.log('Платформа успешно загружена!');
   </script>
