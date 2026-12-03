@@ -9,7 +9,8 @@
     {
       "imports": {
         "firebase/app": "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js",
-        "firebase/database": "https://www.gstatic.com/firebasejs/12.17.1/firebase-database.js"
+        "firebase/database": "https://www.gstatic.com/firebasejs/12.17.1/firebase-database.js",
+        "firebase/auth": "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js"
       }
     }
   </script>
@@ -998,7 +999,7 @@
       <button class="plat-del" id="platDelBtn" title="Удалить">✕</button>
       <span class="plat-sep"></span>
       <button class="plat-add" onclick="showAddPlatformModal()">+ Новая</button>
-      <button class="plat-import" onclick="showImportCodeModal()">⤓ Импорт кода</button>
+      <button class="plat-import" id="platImportBtn" onclick="showImportCodeModal()">⤓ Импорт кода</button>
     </div>
 
     <div class="container" id="mainContainer"></div>
@@ -1077,7 +1078,8 @@
 // ============================================================
 
 import { initializeApp } from "firebase/app";
-import { getDatabase, ref, set, get, remove } from "firebase/database";
+import { getDatabase, ref, set, get, remove, onValue, onDisconnect, serverTimestamp } from "firebase/database";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "firebase/auth";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBi21gU7he9IyG6-Bvnyg4E3zQo_8N0O0Y",
@@ -1091,13 +1093,30 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+const auth = getAuth(app);
+let __authReady = false;
+let __authPromise = null;
+function ensureAuth() {
+  if (__authReady) return Promise.resolve();
+  if (__authPromise) return __authPromise;
+  __authPromise = new Promise((resolve) => {
+    let resolved = false;
+    function done() { if (!resolved) { resolved = true; __authReady = true; resolve(); } }
+    // Таймаут — если auth не ответит за 3 сек, продолжаем без него
+    setTimeout(done, 3000);
+    onAuthStateChanged(auth, (user) => { done(); });
+    signInAnonymously(auth).then(() => { done(); }).catch((err) => {
+      console.warn('Anonymous auth недоступно (это нормально, если не включено в Firebase) — работаем без него.');
+      done();
+    });
+  });
+  return __authPromise;
+}
 
 // ============================================================
 // 2. ПЕРЕМЕННЫЕ
 // ============================================================
 
-const TEACHER_LOGIN = 'admin';
-const TEACHER_PASS = 'admin123';
 const SESSION_KEY = 'chem_session_v1';
 const ACTIVE_PLATFORM_KEY = 'chem_active_platform_v1';
 const THEME_KEY = 'chem_theme_v1';
@@ -1310,15 +1329,324 @@ async function saveToFirebase(path, data) {
 
 async function loadPlatforms() {
   const loaded = await loadFromFirebase('platformsList', null);
-  if (loaded && Object.keys(loaded).length > 0) platforms = loaded;
-  else {
-    platforms = { default: { name: 'Химия', icon: 'Х', password: 'admin123', created: Date.now(), isEmpty: true } };
+  if (loaded && Object.keys(loaded).length > 0) {
+    platforms = loaded;
+    // Убедиться, что у всех платформ есть icon/iconBg/iconColor
+    for (const key in platforms) {
+      const p = platforms[key];
+      if (!p.icon && !p.iconImage) {
+        p.icon = (p.name || 'П').charAt(0).toUpperCase();
+        if (!p.iconBg) p.iconBg = '#14181f';
+        if (!p.iconColor) p.iconColor = '#ffffff';
+      }
+    }
+  } else {
+    platforms = { default: { name: 'Химия', icon: 'Х', iconBg: '#14181f', iconColor: '#ffffff', password: 'admin123', created: Date.now(), isEmpty: true } };
     await saveToFirebase('platformsList', platforms);
   }
   return platforms;
 }
 
 async function savePlatforms() { await saveToFirebase('platformsList', platforms); }
+
+// ============================================================
+// 5b. OWNER CONFIG + Аналитика
+// ============================================================
+let ownerConfig = { login: 'admin', password: 'admin123' };
+
+async function loadOwnerConfig() {
+  try {
+    const snap = await get(ref(db, 'ownerConfig'));
+    if (snap.exists()) {
+      ownerConfig = snap.val();
+      if (!ownerConfig.login) ownerConfig.login = 'admin';
+      if (!ownerConfig.password) ownerConfig.password = 'admin123';
+    } else {
+      // Первый запуск — создаём дефолт
+      ownerConfig = { login: 'admin', password: 'admin123' };
+      await set(ref(db, 'ownerConfig'), ownerConfig);
+    }
+  } catch (e) {
+    console.warn('loadOwnerConfig error:', e);
+    ownerConfig = { login: 'admin', password: 'admin123' };
+  }
+  return ownerConfig;
+}
+
+async function saveOwnerConfig(cfg) {
+  ownerConfig = cfg;
+  await set(ref(db, 'ownerConfig'), cfg);
+}
+
+//  ============================================================
+//  5c. CLOUDINARY — загрузка файлов в облако
+//  ============================================================
+function getCloudinaryConfig() {
+  return ownerConfig.cloudinary || { cloudName: '', uploadPreset: '' };
+}
+function isCloudinaryConfigured() {
+  const c = getCloudinaryConfig();
+  return !!(c.cloudName && c.uploadPreset);
+}
+
+//  Загрузка blob/file в Cloudinary, возвращает { secure_url, bytes, public_id }
+async function uploadToCloudinary(blob, resourceType = 'image') {
+  const cfg = getCloudinaryConfig();
+  if (!cfg.cloudName || !cfg.uploadPreset) {
+    throw new Error('Cloudinary не настроен');
+  }
+  const url = `https://api.cloudinary.com/v1_1/${cfg.cloudName}/${resourceType}/upload`;
+  const formData = new FormData();
+  formData.append('file', blob);
+  formData.append('upload_preset', cfg.uploadPreset);
+  const resp = await fetch(url, { method: 'POST', body: formData });
+  if (!resp.ok) {
+    const txt = await resp.text();
+    throw new Error('Ошибка Cloudinary: ' + resp.status + ' ' + txt.substring(0, 200));
+  }
+  const data = await resp.json();
+  return { secure_url: data.secure_url, bytes: data.bytes || 0, public_id: data.public_id || '' };
+}
+
+//  Сжать картинку через canvas до 1000px, вернуть Blob
+function compressImageToBlob(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type || !file.type.startsWith('image/')) {
+      reject(new Error('Это не картинка.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Не удалось загрузить изображение.'));
+      img.onload = () => {
+        const MAX_SIZE = 1000;
+        let { width, height } = img;
+        if (width > MAX_SIZE || height > MAX_SIZE) {
+          if (width >= height) { height = Math.round(height * (MAX_SIZE / width)); width = MAX_SIZE; }
+          else { width = Math.round(width * (MAX_SIZE / height)); height = MAX_SIZE; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Не удалось сжать изображение.'));
+        }, 'image/webp', 0.75);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+//  Загрузить картинку: в Cloudinary если настроен, иначе fallback — сжатая dataURL
+//  Возвращает { url, bytes, isDataUrl }
+async function uploadImageSmart(file) {
+  if (isCloudinaryConfigured()) {
+    try {
+      const blob = await compressImageToBlob(file);
+      const result = await uploadToCloudinary(blob, 'image');
+      return { url: result.secure_url, bytes: result.bytes, isDataUrl: false };
+    } catch (e) {
+      console.warn('Cloudinary upload failed, fallback to dataURL:', e);
+    }
+  }
+  //  Fallback — сжатая dataURL
+  const dataUrl = await compressTaskImageToDataUrl(file);
+  const bytes = Math.round(dataUrl.length * 0.75); // base64 → bytes
+  return { url: dataUrl, bytes, isDataUrl: true };
+}
+
+//  Загрузить PDF/медиафайл в Cloudinary (raw/auto)
+async function uploadFileSmart(file) {
+  if (!isCloudinaryConfigured()) {
+    throw new Error('Cloudinary не настроен. Обратитесь к администратору.');
+  }
+  const result = await uploadToCloudinary(file, 'auto');
+  return { url: result.secure_url, bytes: result.bytes, name: file.name, isDataUrl: false };
+}
+
+//  ============================================================
+//  5d. КОНТРОЛЬ ПАМЯТИ И ЛИМИТОВ
+//  ============================================================
+//  Подсчёт веса объекта в байтах (JSON)
+function getObjectSize(obj) {
+  try { return new Blob([JSON.stringify(obj)]).size; }
+  catch (e) { return 0; }
+}
+//  Подсчёт веса картинки: если есть bytes — вернуть, иначе оценить dataURL
+function getImageSize(img) {
+  if (typeof img !== 'string') return 0;
+  if (img.startsWith('data:')) return Math.round(img.length * 0.75);
+  //  URL — не занимает места в Firebase
+  return 0;
+}
+//  Подсчитать вес материала (trainer/homework/lesson/theory) в байтах
+function getItemSize(item) {
+  if (!item) return 0;
+  let size = getObjectSize(item);
+  //  Картинки в reactions/tasks
+  if (item.reactions) {
+    for (const r of item.reactions) {
+      if (r.images) for (const img of r.images) size += getImageSize(img);
+      if (r.noteImage && typeof r.noteImage === 'string') size += getImageSize(r.noteImage);
+    }
+  }
+  if (item.tasks) {
+    for (const t of item.tasks) {
+      if (t.images) for (const img of t.images) size += getImageSize(img);
+    }
+  }
+  if (item.noteImages) for (const img of item.noteImages) size += getImageSize(img);
+  if (item.noteImage && typeof item.noteImage === 'string') size += getImageSize(item.noteImage);
+  if (item.file && item.file.dataUrl) size += getImageSize(item.file.dataUrl);
+  if (item.files) for (const f of item.files) { if (f.dataUrl) size += getImageSize(f.dataUrl); }
+  return size;
+}
+//  Подсчёт суммарного веса платформы (JSON + картинки + файлы)
+async function getPlatformFullSize(platId) {
+  try {
+    const snap = await get(ref(db, 'platforms/' + platId));
+    if (!snap.exists()) return 0;
+    const data = snap.val();
+    let total = getObjectSize(data);
+    //  Дополнительно учитываем dataURL внутри (уже в JSON, но оцениваем отдельно)
+    function walk(obj) {
+      if (!obj || typeof obj !== 'object') return;
+      for (const k in obj) {
+        const v = obj[k];
+        if (typeof v === 'string' && v.startsWith('data:image')) {
+          //  dataURL уже в JSON, не добавляем
+        } else if (typeof v === 'object') walk(v);
+      }
+    }
+    return total;
+  } catch (e) { return 0; }
+}
+//  Проверка лимита памяти для VIP-учителя
+function isStorageLimitExceeded(platId) {
+  const plat = platforms[platId];
+  if (!plat) return false;
+  //  Только для внешних VIP-учителей
+  if (plat.isExternalTeacher !== true || plat.customFeatures?.allowDirectFiles !== true) return false;
+  const limitBytes = (plat.storageLimitGb || 1) * 1024 * 1024 * 1024;
+  //  Используем кэшированный размер если есть
+  const usedBytes = plat.__cachedSizeBytes || 0;
+  return usedBytes >= limitBytes;
+}
+//  Форматирование размера
+function formatBytesRus(bytes) {
+  if (bytes < 1024) return bytes + ' Б';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' КБ';
+  if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' МБ';
+  return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' ГБ';
+}
+
+// Онлайн-мониторинг через onDisconnect
+let __presenceRef = null;
+let __presenceCleanup = null;
+function setupPresence() {
+  if (!CURRENT_USER || __presenceRef) return;
+  const isOwner = !!(CURRENT_USER.isOwner);
+  const isTeacher = !!(CURRENT_USER.isTeacher);
+  const role = CURRENT_USER.isOwner ? 'owner' : (CURRENT_USER.isTeacher ? 'teacher' : 'student');
+  const presenceKey = CURRENT_USER.isOwner ? 'owner' : (CURRENT_USER.isTeacher ? ('teacher_' + currentPlatform) : ('student_' + currentPlatform + '_' + CURRENT_USER.key));
+  __presenceRef = ref(db, 'presence/' + presenceKey);
+  // Записываем присутствие
+  set(__presenceRef, { role, name: CURRENT_USER.name, platform: currentPlatform, at: Date.now() });
+  // При отключении — удалить запись
+  onDisconnect(__presenceRef).remove();
+  // Также при закрытии вкладки
+  window.addEventListener('beforeunload', () => {
+    if (__presenceRef) remove(__presenceRef);
+  });
+}
+function cleanupPresence() {
+  if (__presenceRef) {
+    remove(__presenceRef).catch(() => {});
+    __presenceRef = null;
+  }
+}
+
+// Подписка на presence для Кабинета владельца
+let __presenceUnsub = null;
+function subscribePresence(callback) {
+  if (__presenceUnsub) __presenceUnsub();
+  const presenceRef = ref(db, 'presence');
+  __presenceUnsub = onValue(presenceRef, (snap) => {
+    const data = snap.val() || {};
+    let teachers = 0, students = 0, owners = 0;
+    for (const k in data) {
+      if (data[k].role === 'owner') owners++;
+      else if (data[k].role === 'teacher') teachers++;
+      else students++;
+    }
+    callback({ teachers, students, owners, total: teachers + students + owners, raw: data });
+  });
+}
+function unsubscribePresence() {
+  if (__presenceUnsub) { __presenceUnsub(); __presenceUnsub = null; }
+}
+
+// Daily stats — счётчик заходов за сегодня
+async function recordDailyVisit(role) {
+  const today = new Date().toISOString().slice(0, 10);
+  const statRef = ref(db, 'dailyStats/' + today);
+  try {
+    const snap = await get(statRef);
+    const cur = snap.val() || { teachers: 0, students: 0, owner: 0 };
+    if (role === 'owner') cur.owner = (cur.owner || 0) + 1;
+    else if (role === 'teacher') cur.teachers = (cur.teachers || 0) + 1;
+    else cur.students = (cur.students || 0) + 1;
+    await set(statRef, cur);
+  } catch (e) { console.warn('recordDailyVisit error:', e); }
+}
+async function getTodayStats() {
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    const snap = await get(ref(db, 'dailyStats/' + today));
+    return snap.val() || { teachers: 0, students: 0, owner: 0 };
+  } catch (e) { return { teachers: 0, students: 0, owner: 0 }; }
+}
+
+// Расчёт объёма памяти платформы (в байтах)
+async function getPlatformSize(platId) {
+  try {
+    const snap = await get(ref(db, 'platforms/' + platId));
+    if (!snap.exists()) return 0;
+    const json = JSON.stringify(snap.val());
+    return new Blob([json]).size;
+  } catch (e) { return 0; }
+}
+async function getAllPlatformsSize() {
+  const sizes = {};
+  let total = 0;
+  for (const platId of Object.keys(platforms)) {
+    const sz = await getPlatformSize(platId);
+    sizes[platId] = sz;
+    total += sz;
+  }
+  return { sizes, total };
+}
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' Б';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' КБ';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' МБ';
+}
+
+// Проверка, разрешена ли функция для текущего пользователя
+// Владельцу разрешено всё. Внешнему учителю — по customFeatures (по умолчанию true)
+function wbFeatureAllowed(feature) {
+  if (!CURRENT_USER) return false;
+  if (CURRENT_USER.isOwner) return true;
+  if (!CURRENT_USER.isExternalTeacher) return true;
+  // Внешний учитель — проверяем customFeatures его платформы
+  const plat = platforms[currentPlatform];
+  if (!plat || !plat.customFeatures) return true; // по умолчанию разрешено
+  return plat.customFeatures[feature] !== false;
+}
 
 function loadActivePlatform() {
   try {
@@ -1410,35 +1738,68 @@ window.handleLogin = async function() {
   errBox.textContent = '';
   if (!nameInput || !passInput) { errBox.textContent = 'Введите имя и пароль.'; return; }
 
-  // 1) Вход учителя по паролю платформы
+  await ensureAuth();
+
+  // 0) Вход ВЛАДЕЛЬЦА (ownerConfig из Firebase)
+  await loadOwnerConfig();
+  if (nameInput.toLowerCase() === ownerConfig.login.toLowerCase() && passInput === ownerConfig.password) {
+    CURRENT_USER = { name: 'Владелец', key: '__owner__', isOwner: true, isTeacher: true, platform: currentPlatform };
+    TEACH_MODE = false;
+    saveSession({ key: '__owner__', isOwner: true, isTeacher: true, name: 'Владелец', platform: currentPlatform });
+    recordDailyVisit('owner');
+    setupPresence();
+    await startApp();
+    return;
+  }
+
+  // 1) Вход учителя по паролю платформы (только если это его платформа)
   for (const key of Object.keys(platforms)) {
-    if (passInput === platforms[key].password && nameInput.toLowerCase() === 'admin') {
+    const plat = platforms[key];
+    // Пропускаем платформы владельца (isExternalTeacher !== true) для входа по 'admin'
+    if (plat.isExternalTeacher === true && plat.teacherLogin && plat.teacherLogin.toLowerCase() === nameInput.toLowerCase() && passInput === plat.password) {
+      // Проверяем блокировку
+      if (plat.isBlocked) {
+        errBox.textContent = 'Доступ к платформе приостановлен. Обратитесь к владельцу.';
+        return;
+      }
+      if (plat.paidUntil && Date.now() > plat.paidUntil) {
+        errBox.textContent = 'Подписка истекла. Обратитесь к владельцу для продления.';
+        return;
+      }
+      CURRENT_USER = { name: plat.teacherName || plat.name, key: '__teacher__', isTeacher: true, platform: key, isExternalTeacher: true };
+      TEACH_MODE = false;
+      saveSession({ key: '__teacher__', isTeacher: true, name: CURRENT_USER.name, platform: key, isExternalTeacher: true });
+      saveActivePlatform(key);
+      recordDailyVisit('teacher');
+      setupPresence();
+      await startApp();
+      return;
+    }
+    // Вход владельца как учителя на свою платформу (по паролю платформы + 'admin')
+    if (plat.isExternalTeacher !== true && passInput === plat.password && nameInput.toLowerCase() === 'admin') {
       CURRENT_USER = { name: 'Учитель', key: '__teacher__', isTeacher: true, platform: key };
       TEACH_MODE = false;
       saveSession({ key: '__teacher__', isTeacher: true, name: 'Учитель', platform: key });
       saveActivePlatform(key);
+      recordDailyVisit('teacher');
+      setupPresence();
       await startApp();
       return;
     }
   }
 
-  // 2) Глобальный админ
-  if (nameInput.toLowerCase() === TEACHER_LOGIN && passInput === TEACHER_PASS) {
-    CURRENT_USER = { name: 'Учитель', key: '__teacher__', isTeacher: true, platform: currentPlatform };
-    TEACH_MODE = false;
-    saveSession({ key: '__teacher__', isTeacher: true, name: 'Учитель', platform: currentPlatform });
-    await startApp();
-    return;
-  }
-
   const key = nameInput.toLowerCase();
 
-  // 3) Сначала ищем на ТЕКУЩЕЙ платформе
+  // 2) Ищем ученика на всех платформах
   const orderPlatIds = [currentPlatform, ...Object.keys(platforms).filter(p => p !== currentPlatform)];
-
-  // Собираем все совпадения по имени на всех платформах
   const matches = [];
   for (const platId of orderPlatIds) {
+    const plat = platforms[platId];
+    // Проверяем, не заблокирована ли платформа (для внешних учителей)
+    if (plat && plat.isExternalTeacher === true) {
+      if (plat.isBlocked) continue;
+      if (plat.paidUntil && Date.now() > plat.paidUntil) continue;
+    }
     const platReg = await loadFromFirebase(getPlatformPath(platId, 'registry'), {});
     if (platReg[key]) {
       matches.push({ platId, student: platReg[key] });
@@ -1450,7 +1811,6 @@ window.handleLogin = async function() {
     return;
   }
 
-  // 4) Проверяем пароль среди всех совпадений. Приоритет — текущая платформа.
   let found = null;
   for (const m of matches) {
     if (m.student.password === passInput) { found = m; break; }
@@ -1465,17 +1825,37 @@ window.handleLogin = async function() {
     return;
   }
 
+  // Проверяем блокировку платформы для ученика
+  const foundPlat = platforms[found.platId];
+  if (foundPlat && foundPlat.isExternalTeacher === true) {
+    if (foundPlat.isBlocked) {
+      errBox.textContent = 'Доступ к платформе временно приостановлен. Обратитесь к вашему преподавателю.';
+      return;
+    }
+    if (foundPlat.paidUntil && Date.now() > foundPlat.paidUntil) {
+      errBox.textContent = 'Доступ к платформе временно приостановлен. Обратитесь к вашему преподавателю.';
+      return;
+    }
+  }
+
   saveActivePlatform(found.platId);
   allStudents = [];
   CURRENT_USER = { name: found.student.name, key, isTeacher: false, platform: found.platId };
   saveSession({ key, isTeacher: false, name: CURRENT_USER.name, platform: found.platId });
+  recordDailyVisit('student');
+  setupPresence();
   await startApp();
 };
 
 window.handleLogout = function() {
+  cleanupPresence();
+  unsubscribePresence();
   saveSession(null);
   CURRENT_USER = null;
   TEACH_MODE = false;
+  // Удалить кнопку возврата если есть
+  const backBtn = document.getElementById('backToOwnerBtn');
+  if (backBtn) backBtn.remove();
   document.getElementById('app').classList.add('hidden');
   document.getElementById('loginScreen').classList.remove('hidden');
   document.getElementById('loginName').value = '';
@@ -1487,8 +1867,11 @@ window.handleLogout = function() {
 function tryRestoreSession() {
   const s = loadSession();
   if (!s) return false;
-  if (s.isTeacher) {
-    CURRENT_USER = { name: 'Учитель', key: '__teacher__', isTeacher: true };
+  if (s.isOwner) {
+    CURRENT_USER = { name: 'Владелец', key: '__owner__', isOwner: true, isTeacher: true };
+    if (s.platform) saveActivePlatform(s.platform);
+  } else if (s.isTeacher) {
+    CURRENT_USER = { name: s.name || 'Учитель', key: '__teacher__', isTeacher: true, isExternalTeacher: !!s.isExternalTeacher };
     if (s.platform) saveActivePlatform(s.platform);
   } else {
     CURRENT_USER = { name: s.name || 'Ученик', key: s.key, isTeacher: false };
@@ -1520,22 +1903,40 @@ async function startApp() {
   }
   document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
-  document.getElementById('whoLabel').textContent = CURRENT_USER.name + (CURRENT_USER.isTeacher ? ' · учитель' : '');
-  document.getElementById('brandTitle').textContent = platforms[currentPlatform]?.name || 'Химия';
+  let whoLabel = CURRENT_USER.name;
+  if (CURRENT_USER.isOwner) whoLabel += ' · владелец';
+  else if (CURRENT_USER.__isOwnerHidden) whoLabel += ' · владелец';
+  else if (CURRENT_USER.isTeacher) whoLabel += ' · учитель';
+  document.getElementById('whoLabel').textContent = whoLabel;
+  const curPlat = platforms[currentPlatform];
+  document.getElementById('brandTitle').textContent = curPlat?.name || 'Химия';
   const markEl = document.getElementById('platformMark');
-  if (markEl) markEl.innerHTML = renderPlatformIconHtml(platforms[currentPlatform], 30);
+  if (markEl) markEl.innerHTML = renderPlatformIconHtml(curPlat, 30);
   await loadContent();
   await loadRegistry();
   isLoading = false;
-  VIEW = { name: 'home' };
+  // Для владельца — открываем Кабинет владельца
+  if (CURRENT_USER.isOwner) {
+    VIEW = { name: 'ownerCabinet' };
+  } else {
+    VIEW = { name: 'home' };
+  }
   updateChrome();
   render();
-  // [+WB] инициализация доски
   if (!window.__wbInited) {
     window.__wbInited = true;
     wbInit();
   }
   wbShowToggleBtn();
+  // Подписка на presence для владельца
+  if (CURRENT_USER.isOwner) {
+    subscribePresence((data) => {
+      if (VIEW.name === 'ownerCabinet') {
+        const el = document.getElementById('onlineCounter');
+        if (el) el.textContent = 'Учителей: ' + data.teachers + ' · Учеников: ' + data.students + (data.owners > 0 ? ' · Владельцев: ' + data.owners : '');
+      }
+    });
+  }
 }
 
 window.goHome = function() { VIEW = { name: 'home' }; render(); };
@@ -1651,6 +2052,7 @@ function compressImageToDataUrl(file, maxSize) {
   });
 }
 
+// Сжать картинку через canvas до 1000px — вернуть dataURL строку (fallback)
 function compressTaskImageToDataUrl(file) {
   return new Promise((resolve, reject) => {
     if (!file) { reject(new Error('Файл не выбран')); return; }
@@ -1665,10 +2067,61 @@ function compressTaskImageToDataUrl(file) {
         reject(new Error('Файл прочитан, но результат пустой.'));
         return;
       }
-      resolve(reader.result);
+      const img = new Image();
+      img.onerror = () => reject(new Error('Не удалось загрузить изображение.'));
+      img.onload = () => {
+        const MAX_SIZE = 1000;
+        let { width, height } = img;
+        if (width > MAX_SIZE || height > MAX_SIZE) {
+          if (width >= height) {
+            height = Math.round(height * (MAX_SIZE / width));
+            width = MAX_SIZE;
+          } else {
+            width = Math.round(width * (MAX_SIZE / height));
+            height = MAX_SIZE;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        let result;
+        try {
+          result = canvas.toDataURL('image/webp', 0.75);
+          if (result.startsWith('data:image/png') || result.length < 100) {
+            result = canvas.toDataURL('image/jpeg', 0.75);
+          }
+        } catch (e) {
+          result = canvas.toDataURL('image/jpeg', 0.75);
+        }
+        resolve(result);
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   });
+}
+
+// Универсальная загрузка картинки: Cloudinary (если настроен) или fallback dataURL
+// Возвращает строку (URL или dataURL) — обратно совместима с compressTaskImageToDataUrl
+async function uploadImageForTask(file) {
+  if (isCloudinaryConfigured()) {
+    try {
+      const result = await uploadImageSmart(file);
+      return result.url;
+    } catch (e) {
+      console.warn('Cloudinary upload failed, fallback to dataURL:', e);
+      // Fallback на сжатую dataURL
+      try {
+        return await compressTaskImageToDataUrl(file);
+      } catch (e2) {
+        throw new Error('Не удалось загрузить картинку: ' + e.message + ' / ' + e2.message);
+      }
+    }
+  }
+  // Cloudinary не настроен — просто сжатая dataURL
+  return await compressTaskImageToDataUrl(file);
 }
 
 function readFileAsDataUrl(file, maxBytes) {
@@ -2069,8 +2522,24 @@ function renderPlatformsBar() {
   if (!sel) return;
   if (CURRENT_USER && CURRENT_USER.isTeacher) bar.style.display = 'flex';
   else { bar.style.display = 'none'; return; }
+  // Скрыть "+ Новая" если нет права createPlatforms (для внешних учителей)
+  const addBtn = bar.querySelector('.plat-add');
+  if (addBtn) {
+    addBtn.style.display = wbFeatureAllowed('createPlatforms') ? '' : 'none';
+  }
+  // Фильтруем платформы:
+  // - Владельцу показываем только свои (isExternalTeacher !== true)
+  // - Внешнему учителю показываем только его текущую платформу
+  let visiblePlatforms;
+  if (CURRENT_USER.isOwner || CURRENT_USER.__isOwnerHidden) {
+    visiblePlatforms = Object.keys(platforms).filter(k => platforms[k].isExternalTeacher !== true);
+  } else if (CURRENT_USER.isExternalTeacher) {
+    visiblePlatforms = [currentPlatform];
+  } else {
+    visiblePlatforms = Object.keys(platforms);
+  }
   sel.innerHTML = '';
-  Object.keys(platforms).forEach(key => {
+  visiblePlatforms.forEach(key => {
     const opt = document.createElement('option');
     opt.value = key;
     opt.textContent = platforms[key].name;
@@ -2084,6 +2553,11 @@ function renderPlatformsBar() {
     renderPlatformsBar();
     loadContent().then(() => { isLoading = false; render(); });
   };
+  // Скрыть "Импорт кода" если нет права exportCode
+  const importBtn = document.getElementById('platImportBtn');
+  if (importBtn) {
+    importBtn.style.display = wbFeatureAllowed('exportCode') ? '' : 'none';
+  }
   const editBtn = document.getElementById('platEditBtn');
   if (editBtn) editBtn.onclick = (e) => { e.stopPropagation(); window.showEditPlatformModal(currentPlatform); };
   const settingsBtn = document.getElementById('platSettingsBtn');
@@ -2148,12 +2622,68 @@ function render() {
   else if (VIEW.name === 'studentDetail') renderStudentDetail(c, VIEW.studentKey);
   else if (VIEW.name === 'studentErrors') renderStudentErrorsPage(c, VIEW.studentKey);
   else if (VIEW.name === 'errorsPractice') renderErrorsPracticePage(c, VIEW.studentKey);
+  else if (VIEW.name === 'ownerCabinet') renderOwnerCabinet(c);
 
   const scrollBtn = document.getElementById('scrollTopBtn');
   if (scrollBtn) {
     if (window.scrollY > 400) scrollBtn.classList.remove('hidden');
     else scrollBtn.classList.add('hidden');
   }
+  // Применить видимость customFeatures (photosInTasks, photosInNotes)
+  wbApplyPhotoFeatures();
+  // Обновить кнопку возврата в Кабинет владельца
+  updateBackToOwnerBtn();
+}
+
+function updateBackToOwnerBtn() {
+  if (!CURRENT_USER) return;
+  // Кнопку добавляем в mainContainer — сверху, как back-row в Кабинете
+  const c = document.getElementById('mainContainer');
+  if (!c) return;
+  const existing = document.getElementById('backToOwnerBtnRow');
+  if (CURRENT_USER.__isOwnerHidden) {
+    if (!existing) {
+      const row = document.createElement('div');
+      row.className = 'back-row';
+      row.id = 'backToOwnerBtnRow';
+      row.style.marginBottom = '16px';
+      row.innerHTML = `<button class="back-btn" id="backToOwnerBtn">← В кабинет владельца</button>`;
+      row.querySelector('#backToOwnerBtn').onclick = () => {
+        CURRENT_USER.isOwner = true;
+        delete CURRENT_USER.__isOwnerHidden;
+        VIEW = { name: 'ownerCabinet' };
+        render();
+      };
+      c.insertBefore(row, c.firstChild);
+    }
+  } else {
+    if (existing) existing.remove();
+  }
+}
+
+// Скрыть/показать input file для фото в зависимости от customFeatures
+function wbApplyPhotoFeatures() {
+  if (!CURRENT_USER) return;
+  // Если владелец или не внешний учитель — всё видно
+  if (!CURRENT_USER.isExternalTeacher) return;
+  const photosInTasks = wbFeatureAllowed('photosInTasks');
+  const photosInNotes = wbFeatureAllowed('photosInNotes');
+  // Только скрываем через display, НЕ трогаем обработчики
+  document.querySelectorAll('input[type="file"]').forEach(inp => {
+    const parent = inp.closest('.rxn-row-builder, .builder-box, .field, .field-row');
+    if (!parent) return;
+    const labelText = (parent.textContent || '').toLowerCase();
+    const isNote = labelText.includes('примечан');
+    const isImage = (inp.getAttribute('accept') || '').includes('image') || isNote;
+    if (!isImage) return;
+    if (isNote) {
+      inp.style.display = photosInNotes ? '' : 'none';
+      const row = inp.closest('.field-row, .field');
+      if (row) row.style.display = photosInNotes ? '' : 'none';
+    } else {
+      inp.style.display = photosInTasks ? '' : 'none';
+    }
+  });
 }
 
 window.addEventListener('scroll', () => {
@@ -2325,6 +2855,33 @@ async function renderHome(container) {
   title.innerHTML = `<h1 class="page-title">Содержание</h1><p class="page-sub">${isManaging() ? 'Управляйте темами и материалами.' : (TEACH_MODE ? 'Выберите материал для решения с учеником' : 'Выберите тренажёр, теорию или видеоурок по теме')}</p>`;
   wrap.appendChild(title);
 
+  //  Плашка облачного хранилища для VIP-учителей и моих платформ
+  if (isManaging()) {
+    const curPlat = platforms[currentPlatform];
+    const isVip = curPlat && curPlat.isExternalTeacher === true && curPlat.customFeatures?.allowDirectFiles === true;
+    const isMyPlatform = curPlat && curPlat.isExternalTeacher !== true;
+    if (isVip || isMyPlatform) {
+      const { sizes } = await getAllPlatformsSize();
+      const usedBytes = sizes[currentPlatform] || 0;
+      const limitGb = isVip ? (curPlat.storageLimitGb || 1) : null;
+      const limitBytes = limitGb ? limitGb * 1024 * 1024 * 1024 : null;
+      const pct = limitBytes ? Math.min(100, (usedBytes / limitBytes) * 100) : 0;
+      const storageDiv = document.createElement('div');
+      storageDiv.className = 'builder-box';
+      storageDiv.style.cssText = 'margin-bottom:16px;padding:14px 18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;';
+      storageDiv.innerHTML = `
+        <div style="flex:1;min-width:200px;">
+          <b style="font-size:14px;">${isVip ? 'Облачное хранилище (VIP)' : 'Облачное хранилище'}</b><br>
+          <span style="font-size:13px;color:var(--ink-soft);">Занято: ${formatBytesRus(usedBytes)}${limitBytes ? ' из ' + formatBytesRus(limitBytes) : ''}</span>
+        </div>
+        ${limitBytes ? `<div style="flex:1;min-width:150px;"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%;${pct > 90 ? 'background:var(--bad);' : ''}"></div></div></div>` : ''}
+      `;
+      wrap.appendChild(storageDiv);
+      //  Кэшируем размер для проверки лимита
+      if (curPlat) curPlat.__cachedSizeBytes = usedBytes;
+    }
+  }
+
   // [+TEACH] панель выбора видимых материалов
   if (TEACH_MODE) {
     wrap.appendChild(buildTeachPanel());
@@ -2336,7 +2893,7 @@ async function renderHome(container) {
     window.__cachedProgress = progress;
   }
 
-  const errorsEnabled = !CURRENT_USER.isTeacher && CURRENT_USER.errorsEnabled !== false;
+  const errorsEnabled = !CURRENT_USER.isTeacher && CURRENT_USER.errorsEnabled !== false && wbFeatureAllowed('errors');
   if (errorsEnabled && !TEACH_MODE) {
     const errCount = countErrors(progress);
     const panel = document.createElement('div');
@@ -2389,17 +2946,18 @@ async function renderHome(container) {
   if (CURRENT_USER.isTeacher && !TEACH_MODE) {
     const tabs = document.createElement('div');
     tabs.className = 'maintabs';
+    const showStats = wbFeatureAllowed('statistics');
     tabs.innerHTML = `
       <div class="maintab active" id="tabContent">Содержание</div>
-      <div class="maintab" id="tabStats">Статистика</div>
+      ${showStats ? '<div class="maintab" id="tabStats">Статистика</div>' : ''}
       <div class="maintab" id="tabTeach">Обучаю</div>
     `;
-    tabs.querySelector('#tabContent').onclick = () => { VIEW = { name: 'home' }; render(); };
-    tabs.querySelector('#tabStats').onclick = () => { VIEW = { name: 'stats' }; render(); };
-    tabs.querySelector('#tabTeach').onclick = () => { window.enterTeachMode(); };
+    const tabContent = tabs.querySelector('#tabContent'); if (tabContent) tabContent.onclick = () => { VIEW = { name: 'home' }; render(); };
+    const tabStats = tabs.querySelector('#tabStats'); if (tabStats) tabStats.onclick = () => { VIEW = { name: 'stats' }; render(); };
+    const tabTeach = tabs.querySelector('#tabTeach'); if (tabTeach) tabTeach.onclick = () => { window.enterTeachMode(); };
     wrap.appendChild(tabs);
     wrap.appendChild(buildAdminBuilder());
-    wrap.appendChild(buildAIBuilder());
+    if (wbFeatureAllowed('aiBuilder')) wrap.appendChild(buildAIBuilder());
   }
 
   const sortedTopics = [...TOPICS].sort((a, b) => a.order - b.order);
@@ -2451,14 +3009,17 @@ async function renderHome(container) {
   }
 
   function buildCardControls(kind, item) {
+    const groupsOk = wbFeatureAllowed('groups');
+    const printOk = wbFeatureAllowed('printPdf');
+    const exportOk = wbFeatureAllowed('exportCode');
     return `<div class="card-edit-row">
       <button class="icon-btn" data-act="up" title="Вверх">↑</button>
       <button class="icon-btn" data-act="down" title="Вниз">↓</button>
       <button class="icon-btn" data-act="move" title="Переместить в тему">⇄</button>
-      <button class="icon-btn" data-act="group" title="В группу">▣</button>
+      ${groupsOk ? `<button class="icon-btn" data-act="group" title="В группу">▣</button>` : ''}
       <button class="icon-btn" data-act="edit" title="Редактировать">✎</button>
-      <button class="icon-btn" data-act="pdf" title="Печать / PDF">🖨</button>
-      <button class="icon-btn" data-act="export" title="Код материала (экспорт/копия)">⤓</button>
+      ${printOk ? `<button class="icon-btn" data-act="pdf" title="Печать / PDF">🖨</button>` : ''}
+      ${exportOk ? `<button class="icon-btn" data-act="export" title="Код материала (экспорт/копия)">⤓</button>` : ''}
       <button class="icon-btn" data-act="copy" title="Дублировать внутри платформы">⧉</button>
       <button class="icon-btn danger" data-act="del" title="Удалить">✕</button>
     </div>`;
@@ -2495,10 +3056,11 @@ async function renderHome(container) {
     card.className = 'card';
 
     if (type === 'theory') {
+      const theorySize = isManaging() ? formatBytesRus(getItemSize(item)) : '';
       card.innerHTML = `
         <span class="kind theory">Теория</span>
         <h3>${escapeHtml(item.title)}</h3>
-        <div class="meta">${item.file ? '📎 ' + escapeHtml(item.file.name || 'файл') : (item.linkUrl ? '🔗 Ссылка' : (item.description ? 'Текст' : (item.htmlContent ? 'HTML' : 'Материал')))}</div>
+        <div class="meta">${item.file ? '📎 ' + escapeHtml(item.file.name || 'файл') : (item.linkUrl ? '🔗 Ссылка' : (item.description ? 'Текст' : (item.htmlContent ? 'HTML' : 'Материал')))}${theorySize ? ` · <span style="color:var(--ink-soft);">${theorySize}</span>` : ''}</div>
         ${badge}
         ${isManaging() ? buildCardControls('theory', item) : ''}
       `;
@@ -2519,10 +3081,11 @@ async function renderHome(container) {
         isFinished = !!td.__finished;
       }
       if (isFinished) { card.style.borderColor = 'var(--ok)'; card.style.backgroundColor = 'var(--ok-bg)'; }
+      const itemSize = isManaging() ? formatBytesRus(getItemSize(item)) : '';
       card.innerHTML = `
         <div class="card-top-row"><div><span class="kind">Тренажёр</span></div>${badge}</div>
         <h3>${escapeHtml(item.title)}</h3>
-        <div class="meta">${(item.reactions || []).length} реакций${isManaging() ? ` · ${item.mode === 'step' ? 'Пошагово' : item.mode === 'cards' ? 'Карты' : 'Список'}${item.allowModeChoice ? ' · свободный режим' : ''}${item.randomOrder ? ' · рандом' : ''}` : ''}</div>
+        <div class="meta">${(item.reactions || []).length} реакций${isManaging() ? ` · ${item.mode === 'step' ? 'Пошагово' : item.mode === 'cards' ? 'Карты' : 'Список'}${item.allowModeChoice ? ' · свободный режим' : ''}${item.randomOrder ? ' · рандом' : ''}` : ''}${itemSize ? ` · <span style="color:var(--ink-soft);">${itemSize}</span>` : ''}</div>
         ${(!CURRENT_USER.isTeacher) ? `<div class="progress-bar"><div class="progress-fill${isFinished ? ' finished' : ''}" style="width:${pct}%"></div></div>` : ''}
         ${isManaging() ? buildCardControls('trainer', item) : ''}
       `;
@@ -2536,10 +3099,11 @@ async function renderHome(container) {
       let lessonFinished = false;
       if (!CURRENT_USER.isTeacher) lessonFinished = !!progress['lesson:' + item.id];
       if (lessonFinished) { card.style.borderColor = 'var(--ok)'; card.style.backgroundColor = 'var(--ok-bg)'; }
+      const lessonSize = isManaging() ? formatBytesRus(getItemSize(item)) : '';
       card.innerHTML = `
         <span class="kind lesson">Урок</span>
         <h3>${escapeHtml(item.title)}</h3>
-        <div class="meta">${(item.links || []).length} видео · ${(item.files || []).length} файлов</div>
+        <div class="meta">${(item.links || []).length} видео · ${(item.files || []).length} файлов${lessonSize ? ` · <span style="color:var(--ink-soft);">${lessonSize}</span>` : ''}</div>
         ${badge}
         ${isManaging() ? buildCardControls('lesson', item) : ''}
       `;
@@ -2560,10 +3124,11 @@ async function renderHome(container) {
         hwFinished = !!hd.__finished;
       }
       if (hwFinished) { card.style.borderColor = 'var(--ok)'; card.style.backgroundColor = 'var(--ok-bg)'; }
+      const hwSize = isManaging() ? formatBytesRus(getItemSize(item)) : '';
       card.innerHTML = `
         <span class="kind homework">Домашка</span>
         <h3>${escapeHtml(item.title)}</h3>
-        <div class="meta">${(item.tasks || []).length} заданий${isManaging() ? ` · ${item.mode === 'step' ? 'Пошагово' : item.mode === 'cards' ? 'Карты' : 'Список'}${item.allowModeChoice ? ' · свободный режим' : ''}${item.randomOrder ? ' · рандом' : ''}` : ''}</div>
+        <div class="meta">${(item.tasks || []).length} заданий${isManaging() ? ` · ${item.mode === 'step' ? 'Пошагово' : item.mode === 'cards' ? 'Карты' : 'Список'}${item.allowModeChoice ? ' · свободный режим' : ''}${item.randomOrder ? ' · рандом' : ''}` : ''}${hwSize ? ` · <span style="color:var(--ink-soft);">${hwSize}</span>` : ''}</div>
         ${(!CURRENT_USER.isTeacher) ? `<div class="progress-bar"><div class="progress-fill${hwFinished ? ' finished' : ''}" style="width:${hwPct}%"></div></div>` : ''}
         ${badge}
         ${isManaging() ? buildCardControls('homework', item) : ''}
@@ -2619,18 +3184,19 @@ async function renderHome(container) {
     if (isManaging()) {
       const editControls = document.createElement('div');
       editControls.className = 'topic-edit-controls';
+      const groupsOk = wbFeatureAllowed('groups');
       editControls.innerHTML = `
         <button class="icon-btn" title="Вверх" data-act="up">↑</button>
         <button class="icon-btn" title="Вниз" data-act="down">↓</button>
         <button class="icon-btn" title="Переименовать" data-act="rename">✎</button>
-        <button class="icon-btn" title="Новая группа в теме" data-act="newgroup">▣</button>
+        ${groupsOk ? '<button class="icon-btn" title="Новая группа в теме" data-act="newgroup">▣</button>' : ''}
         <button class="icon-btn danger" title="Удалить" data-act="del">✕</button>
       `;
-      editControls.querySelector('[data-act="up"]').onclick = () => moveTopic(topic.id, -1);
-      editControls.querySelector('[data-act="down"]').onclick = () => moveTopic(topic.id, 1);
-      editControls.querySelector('[data-act="rename"]').onclick = () => renameTopicPrompt(topic.id);
-      editControls.querySelector('[data-act="newgroup"]').onclick = () => createGroupPrompt(topic.id);
-      editControls.querySelector('[data-act="del"]').onclick = () => deleteTopicConfirm(topic.id);
+      const upBtn = editControls.querySelector('[data-act="up"]'); if (upBtn) upBtn.onclick = () => moveTopic(topic.id, -1);
+      const downBtn = editControls.querySelector('[data-act="down"]'); if (downBtn) downBtn.onclick = () => moveTopic(topic.id, 1);
+      const renameBtn = editControls.querySelector('[data-act="rename"]'); if (renameBtn) renameBtn.onclick = () => renameTopicPrompt(topic.id);
+      const newGroupBtn = editControls.querySelector('[data-act="newgroup"]'); if (newGroupBtn) newGroupBtn.onclick = () => createGroupPrompt(topic.id);
+      const delTopicBtn = editControls.querySelector('[data-act="del"]'); if (delTopicBtn) delTopicBtn.onclick = () => deleteTopicConfirm(topic.id);
       head.appendChild(editControls);
     }
     block.appendChild(head);
@@ -2691,7 +3257,8 @@ async function renderHome(container) {
         render();
       };
       if (isManaging()) {
-        groupHead.querySelector('[data-gact="rename"]').onclick = async (e) => {
+        const gRenameBtn = groupHead.querySelector('[data-gact="rename"]');
+        if (gRenameBtn) gRenameBtn.onclick = async (e) => {
           e.stopPropagation();
           window.showPromptModal('Переименовать группу', g.name, async (val) => {
             if (!val.trim()) return;
@@ -2700,9 +3267,10 @@ async function renderHome(container) {
             render();
           });
         };
-        groupHead.querySelector('[data-gact="up"]').onclick = (e) => { e.stopPropagation(); moveGroup(topic.id, g.id, -1); };
-        groupHead.querySelector('[data-gact="down"]').onclick = (e) => { e.stopPropagation(); moveGroup(topic.id, g.id, 1); };
-        groupHead.querySelector('[data-gact="del"]').onclick = (e) => {
+        const gUpBtn = groupHead.querySelector('[data-gact="up"]'); if (gUpBtn) gUpBtn.onclick = (e) => { e.stopPropagation(); moveGroup(topic.id, g.id, -1); };
+        const gDownBtn = groupHead.querySelector('[data-gact="down"]'); if (gDownBtn) gDownBtn.onclick = (e) => { e.stopPropagation(); moveGroup(topic.id, g.id, 1); };
+        const gDelBtn = groupHead.querySelector('[data-gact="del"]');
+        if (gDelBtn) gDelBtn.onclick = (e) => {
           e.stopPropagation();
           window.showConfirmModal('Удалить группу?', 'Материалы останутся, но выйдут из группы.', async () => {
             [...TRAINERS, ...HOMEWORKS, ...LESSONS, ...THEORIES].forEach(it => { if (it.groupId === g.id) delete it.groupId; });
@@ -2798,7 +3366,7 @@ async function renderErrorsPage(container) {
   const backRow = document.createElement('div');
   backRow.className = 'back-row';
   backRow.innerHTML = `<button class="back-btn">← Назад к содержанию</button>`;
-  backRow.querySelector('.back-btn').onclick = window.goHome;
+  const backBtnEl = backRow.querySelector('.back-btn'); if (backBtnEl) backBtnEl.onclick = window.goHome;
   wrap.appendChild(backRow);
 
   const title = document.createElement('div');
@@ -2965,7 +3533,7 @@ async function renderErrorsPracticePage(container, studentKey) {
   const backRow = document.createElement('div');
   backRow.className = 'back-row';
   backRow.innerHTML = `<button class="back-btn">← Назад</button>`;
-  backRow.querySelector('.back-btn').onclick = () => {
+  const practiceBackBtn = backRow.querySelector('.back-btn'); if (practiceBackBtn) practiceBackBtn.onclick = () => {
     if (CURRENT_USER.isTeacher) { VIEW = { name: 'studentErrors', studentKey }; }
     else { VIEW = { name: 'home' }; }
     render();
@@ -3363,7 +3931,7 @@ function renderTheoryPage(container, theoryId) {
       const backRow = document.createElement('div');
       backRow.className = 'back-row';
       backRow.innerHTML = `<button class="back-btn">← Назад к содержанию</button>`;
-      backRow.querySelector('.back-btn').onclick = window.goHome;
+      const backBtnEl = backRow.querySelector('.back-btn'); if (backBtnEl) backBtnEl.onclick = window.goHome;
       warn.appendChild(backRow);
       const note = document.createElement('div');
       note.className = 'empty-note';
@@ -3378,7 +3946,7 @@ function renderTheoryPage(container, theoryId) {
   const backRow = document.createElement('div');
   backRow.className = 'back-row';
   backRow.innerHTML = `<button class="back-btn">← Назад к содержанию</button>`;
-  backRow.querySelector('.back-btn').onclick = window.goHome;
+  const backBtnEl = backRow.querySelector('.back-btn'); if (backBtnEl) backBtnEl.onclick = window.goHome;
   wrap.appendChild(backRow);
 
   const head = document.createElement('div');
@@ -3450,7 +4018,7 @@ async function renderTrainer(container, trainerId) {
   const backRow = document.createElement('div');
   backRow.className = 'back-row';
   backRow.innerHTML = `<button class="back-btn">← Назад к содержанию</button>`;
-  backRow.querySelector('.back-btn').onclick = window.goHome;
+  const backBtnEl = backRow.querySelector('.back-btn'); if (backBtnEl) backBtnEl.onclick = window.goHome;
   wrap.appendChild(backRow);
 
   const head = document.createElement('div');
@@ -4067,7 +4635,7 @@ async function renderHomework(container, homeworkId) {
   const backRow = document.createElement('div');
   backRow.className = 'back-row';
   backRow.innerHTML = `<button class="back-btn">← Назад к содержанию</button>`;
-  backRow.querySelector('.back-btn').onclick = window.goHome;
+  const backBtnEl = backRow.querySelector('.back-btn'); if (backBtnEl) backBtnEl.onclick = window.goHome;
   wrap.appendChild(backRow);
   const head = document.createElement('div');
   head.className = 'trainer-head';
@@ -4654,7 +5222,8 @@ async function renderStats(container) {
     return ao - bo;
   });
   const wrap = document.createElement('div');
-  wrap.innerHTML = `<h1 class="page-title">Статистика учеников</h1><p class="page-sub">Имя, пароль и прогресс. Нажмите на имя, чтобы увидеть детали и ошибки. Стрелками ↑↓ меняйте порядок учеников.</p>`;
+  const statsAllowed = wbFeatureAllowed('statistics');
+  wrap.innerHTML = `<h1 class="page-title">Статистика учеников</h1><p class="page-sub">${statsAllowed ? 'Имя, пароль и прогресс. Нажмите на имя, чтобы увидеть детали и ошибки. Стрелками ↑↓ меняйте порядок учеников.' : 'Добавление и управление учениками. Просмотр прогресса отключён.'}</p>`;
   const tabs = document.createElement('div');
   tabs.className = 'maintabs';
   tabs.innerHTML = `
@@ -4662,8 +5231,8 @@ async function renderStats(container) {
     <div class="maintab active" id="tabStats">Статистика</div>
     <div class="maintab" id="tabTeach">Обучаю</div>
   `;
-  tabs.querySelector('#tabContent').onclick = () => { VIEW = { name: 'home' }; render(); };
-  tabs.querySelector('#tabTeach').onclick = () => { window.enterTeachMode(); };
+  const stTabContent = tabs.querySelector('#tabContent'); if (stTabContent) stTabContent.onclick = () => { VIEW = { name: 'home' }; render(); };
+  const stTabTeach = tabs.querySelector('#tabTeach'); if (stTabTeach) stTabTeach.onclick = () => { window.enterTeachMode(); };
   wrap.appendChild(tabs);
   const addBox = document.createElement('div');
   addBox.className = 'builder-box';
@@ -4686,7 +5255,7 @@ async function renderStats(container) {
   const table = document.createElement('table');
   table.className = 'stats-table';
   table.innerHTML = `
-    <thead><tr><th>Ученик</th><th>Пароль</th><th style="min-width:150px;">Прогресс</th><th>Действия</th></tr></thead>
+    <thead><tr><th>Ученик</th><th>Пароль</th>${statsAllowed ? '<th style="min-width:150px;">Прогресс</th>' : ''}<th>Действия</th></tr></thead>
     <tbody id="statsBody"></tbody>
   `;
   tableWrap.appendChild(table);
@@ -4695,7 +5264,7 @@ async function renderStats(container) {
   const tbody = table.querySelector('#statsBody');
   tbody.innerHTML = '';
   if (sortedKeys.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="empty-note">Учеников пока нет. Добавьте первого!</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${statsAllowed ? 4 : 3}" class="empty-note">Учеников пока нет. Добавьте первого!</td></tr>`;
   } else {
     for (const key of sortedKeys) {
       const student = reg[key];
@@ -4721,25 +5290,35 @@ async function renderStats(container) {
       }
       const percent = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
       const row = document.createElement('tr');
+      const errorsOk = wbFeatureAllowed('errors');
+      const wbOk = wbFeatureAllowed('whiteboard');
       row.innerHTML = `
         <td><span class="student-name" data-key="${key}">${escapeHtml(student.name)}</span></td>
         <td><span style="font-family:monospace;font-size:13px;">${escapeHtml(student.password)}</span></td>
-        <td><div style="display:flex;align-items:center;gap:12px;"><div class="stats-progress-bar"><div class="fill" style="width:${percent}%;${percent === 100 ? 'background:var(--ok);' : ''}"></div></div><span style="font-weight:600;font-size:14px;min-width:44px;">${percent}%</span></div></td>
+        ${statsAllowed ? `<td><div style="display:flex;align-items:center;gap:12px;"><div class="stats-progress-bar"><div class="fill" style="width:${percent}%;${percent === 100 ? 'background:var(--ok);' : ''}"></div></div><span style="font-weight:600;font-size:14px;min-width:44px;">${percent}%</span></div></td>` : ''}
         <td><div class="stats-actions">
-            <button class="icon-btn move-student-btn" data-key="${key}" data-dir="-1" title="Выше">↑</button>
-            <button class="icon-btn move-student-btn" data-key="${key}" data-dir="1" title="Ниже">↓</button>
+            ${wbFeatureAllowed('studentReorder') ? `<button class="icon-btn move-student-btn" data-key="${key}" data-dir="-1" title="Выше">↑</button><button class="icon-btn move-student-btn" data-key="${key}" data-dir="1" title="Ниже">↓</button>` : ''}
             <button class="btn btn-sm btn-ghost change-pass-btn" data-key="${key}">Сменить пароль</button>
-            <button class="btn btn-sm btn-ghost toggle-errors-btn" data-key="${key}">${student.errorsEnabled === false ? 'Включить ошибки' : 'Выключить ошибки'}</button>
-            <button class="btn btn-sm btn-ghost toggle-wb-btn" data-key="${key}">${student.wbEnabled === false ? 'Включить доску' : 'Выключить доску'}</button>
+            ${errorsOk ? `<button class="btn btn-sm btn-ghost toggle-errors-btn" data-key="${key}">${student.errorsEnabled === false ? 'Включить ошибки' : 'Выключить ошибки'}</button>` : ''}
+            ${wbOk ? `<button class="btn btn-sm btn-ghost toggle-wb-btn" data-key="${key}">${student.wbEnabled === false ? 'Включить доску' : 'Выключить доску'}</button>` : ''}
             <button class="btn btn-sm btn-danger delete-student-btn" data-key="${key}">Удалить</button>
           </div></td>
       `;
-      row.querySelector('.student-name').onclick = (e) => { e.stopPropagation(); VIEW = { name: 'studentDetail', studentKey: key }; render(); };
+      const sn = row.querySelector('.student-name');
+      if (sn) {
+        if (statsAllowed) {
+          sn.onclick = (e) => { e.stopPropagation(); VIEW = { name: 'studentDetail', studentKey: key }; render(); };
+        } else {
+          sn.style.cursor = 'default'; sn.style.textDecoration = 'none';
+        }
+      }
       row.querySelectorAll('.move-student-btn').forEach(btn => {
         btn.onclick = (e) => { e.stopPropagation(); moveStudent(key, parseInt(btn.dataset.dir)); };
       });
-      row.querySelector('.change-pass-btn').onclick = (e) => { e.stopPropagation(); showChangePasswordModal(key); };
-      row.querySelector('.toggle-errors-btn').onclick = async (e) => {
+      const cpBtn = row.querySelector('.change-pass-btn');
+      if (cpBtn) cpBtn.onclick = (e) => { e.stopPropagation(); showChangePasswordModal(key); };
+      const teBtn = row.querySelector('.toggle-errors-btn');
+      if (teBtn) teBtn.onclick = async (e) => {
         e.stopPropagation();
         const reg2 = await loadRegistry();
         const s = reg2[key];
@@ -4756,7 +5335,8 @@ async function renderStats(container) {
         await saveRegistry(reg2);
         renderStats(container);
       };
-      row.querySelector('.delete-student-btn').onclick = (e) => { e.stopPropagation(); showDeleteStudentConfirm(key); };
+      const delBtn = row.querySelector('.delete-student-btn');
+      if (delBtn) delBtn.onclick = (e) => { e.stopPropagation(); showDeleteStudentConfirm(key); };
       tbody.appendChild(row);
     }
   }
@@ -4808,7 +5388,7 @@ async function renderStudentErrorsPage(container, studentKey) {
   const backRow = document.createElement('div');
   backRow.className = 'back-row';
   backRow.innerHTML = `<button class="back-btn">← Назад к ученику</button>`;
-  backRow.querySelector('.back-btn').onclick = () => { VIEW = { name: 'studentDetail', studentKey }; render(); };
+  const errBackBtn = backRow.querySelector('.back-btn'); if (errBackBtn) errBackBtn.onclick = () => { VIEW = { name: 'studentDetail', studentKey }; render(); };
   wrap.appendChild(backRow);
   const title = document.createElement('div');
   title.innerHTML = `<h1 class="page-title">Ошибки ученика: ${escapeHtml(student.name)}</h1><p class="page-sub">Всего ошибок: ${errors.length}. Можно удалить отдельные ошибки — ученик не будет их отрабатывать. «Отработать все» откроет список для отработки.</p>`;
@@ -5226,7 +5806,7 @@ function renderReactionRows() {
       const files = Array.from(e.target.files); if (!files.length) return;
       const i = parseInt(inp.dataset.row); syncReactionRowsFromDOM();
       if (!reactionRows[i].images) reactionRows[i].images = [];
-      for (const file of files) { try { reactionRows[i].images.push(await compressTaskImageToDataUrl(file)); } catch (err) { alert('Не удалось загрузить "' + file.name + '": ' + err.message); } }
+      for (const file of files) { try { reactionRows[i].images.push(await uploadImageForTask(file)); } catch (err) { alert('Не удалось загрузить "' + file.name + '": ' + err.message); } }
       refreshRowImagePreview(cont, i, 'rxn-image-remove'); inp.value = '';
     };
   });
@@ -5316,7 +5896,7 @@ function renderHomeworkRows() {
       const files = Array.from(e.target.files); if (!files.length) return;
       const i = parseInt(inp.dataset.row); syncHomeworkRowsFromDOM();
       if (!homeworkRows[i].images) homeworkRows[i].images = [];
-      for (const file of files) { try { homeworkRows[i].images.push(await compressTaskImageToDataUrl(file)); } catch (err) { alert('Не удалось загрузить "' + file.name + '": ' + err.message); } }
+      for (const file of files) { try { homeworkRows[i].images.push(await uploadImageForTask(file)); } catch (err) { alert('Не удалось загрузить "' + file.name + '": ' + err.message); } }
       refreshHwRowImagePreview(cont, i, 'hw-image-remove'); inp.value = '';
     };
   });
@@ -5341,6 +5921,13 @@ function renderHomeworkRows() {
     const type = typeSel.value;
     const msg = box.querySelector('#builderMsg');
     msg.textContent = ''; msg.style.color = 'var(--ok)';
+    //  Проверка лимита памяти для VIP-учителей
+    if (isStorageLimitExceeded(currentPlatform)) {
+      const plat = platforms[currentPlatform];
+      msg.style.color = 'var(--bad)';
+      msg.textContent = `Лимит вашей памяти (${plat.storageLimitGb} ГБ) исчерпан. Удалите ненужные файлы или обратитесь к администратору платформы, чтобы докупить дополнительные гигабайты.`;
+      return;
+    }
 
     if (type === 'topic') {
       const name = document.getElementById('fTopicName').value.trim();
@@ -5408,8 +5995,7 @@ function renderHomeworkRows() {
       let noteImages = [];
       if (noteImageInput.files && noteImageInput.files.length > 0) {
         for (const f of noteImageInput.files) {
-          try { noteImages.push(await compressTaskImageToDataUrl(f)); }
-          catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); return; }
+          try { noteImages.push(await uploadImageForTask(f)); } catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); return; }
         }
       }
       const id = 'trainer_' + Date.now();
@@ -5474,8 +6060,7 @@ function renderHomeworkRows() {
       let noteImages = [];
       if (noteImageInput.files && noteImageInput.files.length > 0) {
         for (const f of noteImageInput.files) {
-          try { noteImages.push(await compressTaskImageToDataUrl(f)); }
-          catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); return; }
+          try { noteImages.push(await uploadImageForTask(f)); } catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); return; }
         }
       }
       const id = 'homework_' + Date.now();
@@ -5574,8 +6159,7 @@ function buildAIBuilder() {
   aiImagesInput.onchange = async (e) => {
     const files = Array.from(e.target.files); if (!files.length) return;
     for (const f of files) {
-      try { aiImages.push(await compressTaskImageToDataUrl(f)); }
-      catch (err) { alert('Не удалось загрузить "' + f.name + '": ' + err.message); }
+      try { aiImages.push(await uploadImageForTask(f)); } catch (err) { alert('Не удалось загрузить картинку: ' + err.message); }
     }
     aiImagesInput.value = '';
     renderAiImagesPreview();
@@ -6271,8 +6855,7 @@ function openEditTrainerModal(trainerId) {
   noteImageInput.onchange = async (e) => {
     const files = Array.from(e.target.files); if (!files.length) return;
     for (const f of files) {
-      try { currentNoteImages.push(await compressTaskImageToDataUrl(f)); }
-      catch (err) { alert('Не удалось загрузить картинку: ' + err.message); }
+      try { currentNoteImages.push(await uploadImageForTask(f)); } catch (err) { alert('Не удалось загрузить картинку: ' + err.message); }
     }
     noteImageInput.value = '';
     renderNoteImagePreview();
@@ -6335,7 +6918,7 @@ function openEditTrainerModal(trainerId) {
         const files = Array.from(e.target.files); if (!files.length) return;
         const i = parseInt(inp.dataset.row); syncRowsFromDOM();
         if (!rows[i].images) rows[i].images = [];
-        for (const file of files) { try { rows[i].images.push(await compressTaskImageToDataUrl(file)); } catch (err) { alert('Не удалось загрузить "' + file.name + '": ' + err.message); } }
+        for (const file of files) { try { rows[i].images.push(await uploadImageForTask(file)); } catch (err) { alert('Не удалось загрузить "' + file.name + '": ' + err.message); } }
         refreshRowImagePreview(cont, i); inp.value = '';
       };
     });
@@ -6603,8 +7186,7 @@ function openEditLessonModal(lessonId) {
       noteImageInput.onchange = async (e) => {
         const files = Array.from(e.target.files); if (!files.length) return;
         for (const f of files) {
-          try { currentNoteImages.push(await compressTaskImageToDataUrl(f)); }
-          catch (err) { alert('Не удалось загрузить картинку: ' + err.message); }
+          try { currentNoteImages.push(await uploadImageForTask(f)); } catch (err) { alert('Не удалось загрузить картинку примечания: ' + err.message); }
         }
         noteImageInput.value = '';
         renderNoteImagePreview();
@@ -6657,7 +7239,7 @@ function openEditLessonModal(lessonId) {
             const files = Array.from(e.target.files); if (!files.length) return;
             const i = parseInt(inp.dataset.row); syncRowsFromDOM();
             if (!rows[i].images) rows[i].images = [];
-            for (const file of files) { try { rows[i].images.push(await compressTaskImageToDataUrl(file)); } catch (err) { alert('Не удалось загрузить "' + file.name + '": ' + err.message); } }
+            for (const file of files) { try { rows[i].images.push(await uploadImageForTask(file)); } catch (err) { alert('Не удалось загрузить "' + file.name + '": ' + err.message); } }
             refreshRowImagePreview(cont, i); inp.value = '';
           };
         });
@@ -6729,6 +7311,8 @@ function openEditLessonModal(lessonId) {
     document.getElementById('loginName').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('loginPass').focus(); });
 
     (async function init() {
+      await ensureAuth();
+      await loadOwnerConfig();
       await loadPlatforms();
       loadActivePlatform();
       const restored = tryRestoreSession();
@@ -6737,6 +7321,7 @@ function openEditLessonModal(lessonId) {
           const reg = await loadRegistry();
           if (!reg[CURRENT_USER.key]) { handleLogout(); return; }
         }
+        if (CURRENT_USER) setupPresence();
         renderPlatformsBar();
         await startApp();
       } else {
@@ -7826,6 +8411,8 @@ function openEditLessonModal(lessonId) {
         if (CURRENT_USER.isTeacher && TEACH_MODE) shouldShow = true;
         else if (!CURRENT_USER.isTeacher && CURRENT_USER.wbEnabled !== false) shouldShow = true;
       }
+      // Проверяем customFeatures для внешних учителей и их учеников
+      if (shouldShow && !wbFeatureAllowed('whiteboard')) shouldShow = false;
       btn.classList.toggle('hidden', !shouldShow);
     }
     function wbHideToggleBtn() {
@@ -8155,6 +8742,517 @@ function openEditLessonModal(lessonId) {
     window.wbZoomOut = wbZoomOut;
     window.wbZoomReset = wbZoomReset;
     window.wbToggleBackground = wbToggleBackground;
+
+    // ============================================================
+    // 27. КАБИНЕТ ВЛАДЕЛЬЦА
+    // ============================================================
+    async function renderOwnerCabinet(container) {
+      const wrap = document.createElement('div');
+      const backRow = document.createElement('div');
+      backRow.className = 'back-row';
+      backRow.innerHTML = `<button class="back-btn" id="ownerLogoutBtn">← Выйти</button>`;
+      wrap.appendChild(backRow);
+
+      const title = document.createElement('div');
+      title.innerHTML = `<h1 class="page-title">Кабинет владельца</h1><p class="page-sub">Управление платформами, учителями и подписками</p>`;
+      wrap.appendChild(title);
+
+      // Сводка: онлайн, заходы за день, память
+      const summary = document.createElement('div');
+      summary.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:24px;';
+      const todayStats = await getTodayStats();
+      const { sizes, total } = await getAllPlatformsSize();
+      const totalMB = (total / (1024 * 1024)).toFixed(2);
+      const limitMB = 1024;
+      const pct = Math.min(100, (total / (1024 * 1024 * limitMB)) * 100);
+      // Разделяем память: мои платформы vs платформы учителей
+      let myPlatsSize = 0, teachersPlatsSize = 0;
+      for (const [platId, plat] of Object.entries(platforms)) {
+        const sz = sizes[platId] || 0;
+        if (plat.isExternalTeacher === true) teachersPlatsSize += sz;
+        else myPlatsSize += sz;
+      }
+      summary.innerHTML = `
+        <div class="builder-box" style="margin:0;">
+          <h3>Сейчас на сайте</h3>
+          <div id="onlineCounter" style="font-size:15px;font-weight:700;color:var(--accent);">Загрузка…</div>
+        </div>
+        <div class="builder-box" style="margin:0;">
+          <h3>Заходов сегодня</h3>
+          <div style="font-size:15px;font-weight:700;">Моих: ${todayStats.owner || 0} · Учителей: ${todayStats.teachers || 0} · Учеников: ${todayStats.students || 0}</div>
+        </div>
+        <div class="builder-box" style="margin:0;">
+          <h3>Память БД</h3>
+          <div style="font-size:15px;font-weight:700;">${totalMB} МБ из ${limitMB} МБ</div>
+          <div class="progress-bar" style="margin-top:8px;"><div class="progress-fill" style="width:${pct}%;${pct > 80 ? 'background:var(--bad);' : ''}"></div></div>
+          <div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">Мои: ${formatBytes(myPlatsSize)} · Учителей: ${formatBytes(teachersPlatsSize)}</div>
+        </div>
+      `;
+      wrap.appendChild(summary);
+
+      // Раздел "Мои платформы"
+      const myPlatsSection = document.createElement('div');
+      myPlatsSection.className = 'builder-box';
+      myPlatsSection.innerHTML = `<h3>Мои платформы</h3><div id="myPlatsList"></div>
+        <button class="btn btn-accent btn-sm" id="addMyPlatBtn" style="margin-top:12px;">+ Создать ещё одну мою платформу</button>`;
+      wrap.appendChild(myPlatsSection);
+      const myPlatsList = myPlatsSection.querySelector('#myPlatsList');
+      const myPlats = Object.entries(platforms).filter(([k, p]) => p.isExternalTeacher !== true);
+      for (const [platId, plat] of myPlats) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;';
+        const sz = sizes[platId] || 0;
+        row.innerHTML = `
+          <div style="flex:1;min-width:180px;">
+            <b>${escapeHtml(plat.name)}</b><br>
+            <span style="font-size:12px;color:var(--ink-soft);">Память: ${formatBytes(sz)}</span>
+          </div>
+          <button class="btn btn-sm btn-accent" data-plat="${platId}">Перейти →</button>
+        `;
+        row.querySelector('button').onclick = () => {
+          saveActivePlatform(platId);
+          CURRENT_USER.platform = platId;
+          CURRENT_USER.isOwner = false; // временно скрываемся как владелец
+          CURRENT_USER.__isOwnerHidden = true; // пометка, что вернуться можно в Кабинет
+          VIEW = { name: 'home' };
+          loadContent().then(() => { isLoading = false; renderPlatformsBar(); render(); });
+        };
+        myPlatsList.appendChild(row);
+      }
+      myPlatsSection.querySelector('#addMyPlatBtn').onclick = async () => {
+        const name = prompt('Название новой платформы:');
+        if (!name || !name.trim()) return;
+        const pass = prompt('Пароль учителя для этой платформы:', 'admin123');
+        if (!pass) return;
+        // Значок: первая буква названия, случайный цвет
+        const letter = name.trim().charAt(0).toUpperCase();
+        const colors = ['#14181f', '#2563eb', '#1a9f6c', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#b3123f'];
+        const iconBg = colors[Math.floor(Math.random() * colors.length)];
+        const id = 'plat_' + Date.now();
+        platforms[id] = { name: name.trim(), password: pass, created: Date.now(), isEmpty: true, icon: letter, iconBg: iconBg, iconColor: '#ffffff' };
+        await savePlatforms();
+        alert('Платформа создана! Значок: ' + letter);
+        render();
+      };
+
+      // Раздел "Управление учителями"
+      const teachersSection = document.createElement('div');
+      teachersSection.className = 'builder-box';
+      teachersSection.innerHTML = `
+        <h3>Управление учителями</h3>
+        <div class="field-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <input type="text" id="newTeacherName" placeholder="Имя учителя" style="width:100%;">
+          <input type="text" id="newTeacherPlatName" placeholder="Название платформы" style="width:100%;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input type="text" id="newTeacherLogin" placeholder="Логин (например, teacher_ivan)" style="flex:1;min-width:160px;">
+            <input type="text" id="newTeacherPass" placeholder="Пароль" style="flex:1;min-width:120px;">
+            <button class="btn btn-sm btn-ghost" id="genPassBtn">Сгенерировать</button>
+          </div>
+          <button class="btn btn-accent btn-sm" id="createTeacherBtn">+ Создать учителя (пробный срок 7 дней)</button>
+        </div>
+        <div id="teachersList" style="margin-top:16px;"></div>
+      `;
+      wrap.appendChild(teachersSection);
+      teachersSection.querySelector('#genPassBtn').onclick = () => {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+        let p = '';
+        for (let i = 0; i < 12; i++) p += chars[Math.floor(Math.random() * chars.length)];
+        teachersSection.querySelector('#newTeacherPass').value = p;
+      };
+      teachersSection.querySelector('#createTeacherBtn').onclick = async () => {
+        const name = teachersSection.querySelector('#newTeacherName').value.trim();
+        const platName = teachersSection.querySelector('#newTeacherPlatName').value.trim();
+        const login = teachersSection.querySelector('#newTeacherLogin').value.trim().toLowerCase();
+        const pass = teachersSection.querySelector('#newTeacherPass').value.trim();
+        if (!name || !platName || !login || !pass) { alert('Заполните все поля'); return; }
+        // Проверка уникальности логина
+        const existing = Object.values(platforms).find(p => p.isExternalTeacher && p.teacherLogin === login);
+        if (existing) { alert('Учитель с таким логином уже существует'); return; }
+        const id = 'plat_' + Date.now();
+        platforms[id] = {
+          name: platName, password: pass, created: Date.now(), isEmpty: true,
+          isExternalTeacher: true, teacherName: name, teacherLogin: login,
+          paidUntil: Date.now() + 7 * 24 * 60 * 60 * 1000, isBlocked: false, customFeatures: {}
+        };
+        await savePlatforms();
+        alert('Учитель создан! Логин: ' + login + ', пароль: ' + pass);
+        render();
+      };
+
+      // Список учителей
+      const teachersList = teachersSection.querySelector('#teachersList');
+      const teachers = Object.entries(platforms).filter(([k, p]) => p.isExternalTeacher === true);
+      if (teachers.length === 0) {
+        teachersList.innerHTML = '<div class="empty-note">Учителей пока нет.</div>';
+      } else {
+        for (const [platId, plat] of teachers) {
+          const card = document.createElement('div');
+          card.style.cssText = 'border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;';
+          const paidUntilDate = plat.paidUntil ? new Date(plat.paidUntil).toLocaleDateString('ru-RU') : '—';
+          const now = Date.now();
+          let status = 'Активен';
+          let statusColor = 'var(--ok)';
+          if (plat.isBlocked) { status = 'На паузе'; statusColor = 'var(--ink-soft)'; }
+          else if (plat.paidUntil && now > plat.paidUntil) { status = 'Истёк'; statusColor = 'var(--bad)'; }
+          const sz = sizes[platId] || 0;
+          let studentsCount = 0;
+          try {
+            const regSnap = await get(ref(db, getPlatformPath(platId, 'registry')));
+            if (regSnap.exists()) studentsCount = Object.keys(regSnap.val() || {}).length;
+          } catch (e) {}
+          const isVip = plat.customFeatures?.allowDirectFiles === true;
+          const storageLimitGb = plat.storageLimitGb || 0;
+          card.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <div>
+                <b>${escapeHtml(plat.teacherName || '—')}</b> — ${escapeHtml(plat.name)}
+                ${isVip ? '<span style="font-size:10px;font-weight:700;color:#fff;background:#d97706;padding:2px 8px;border-radius:10px;margin-left:6px;">VIP</span>' : ''}<br>
+                <span style="font-size:12px;color:var(--ink-soft);">Логин: <code>${escapeHtml(plat.teacherLogin || '')}</code> · Пароль: <code>${escapeHtml(plat.password || '')}</code></span><br>
+                <span style="font-size:12px;color:var(--ink-soft);">Учеников: ${studentsCount} · Память: ${formatBytes(sz)}</span>
+                ${isVip ? `<br><span style="font-size:12px;color:var(--ink-soft);">Лимит: ${storageLimitGb} ГБ</span>` : ''}
+              </div>
+              <div style="text-align:right;">
+                <span style="font-size:12px;color:var(--ink-soft);">Подписка до:</span><br>
+                <b style="color:${statusColor};">${paidUntilDate} (${status})</b>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-ghost" data-act="copy">Копировать доступ</button>
+              <button class="btn btn-sm btn-ghost" data-act="chpass">Изменить пароль</button>
+              <button class="btn btn-sm btn-ghost" data-act="editInfo">Изменить имя/логин</button>
+              <button class="btn btn-sm btn-success" data-act="addDays">Добавить дни</button>
+              <button class="btn btn-sm btn-ghost" data-act="removeDays">Убрать дни</button>
+              <button class="btn btn-sm btn-ghost" data-act="block">${plat.isBlocked ? 'Разблокировать' : 'Пауза'}</button>
+              <button class="btn btn-sm btn-ghost" data-act="features">Функции</button>
+              <button class="btn btn-sm ${isVip ? 'btn-accent' : 'btn-ghost'}" data-act="vip">${isVip ? 'VIP активен' : 'Включить VIP'}</button>
+              ${isVip ? `<button class="btn btn-sm btn-ghost" data-act="addGb">+ 1 ГБ</button><button class="btn btn-sm btn-ghost" data-act="addGb5">+ 5 ГБ</button>` : ''}
+              <button class="btn btn-sm btn-danger" data-act="del">Удалить</button>
+            </div>
+            ${isVip ? `<div style="margin-top:8px;display:flex;gap:6px;align-items:center;">
+              <span style="font-size:12px;color:var(--ink-soft);">Лимит (ГБ):</span>
+              <input type="number" id="storageLimit_${platId}" value="${storageLimitGb}" min="0.1" step="0.1" style="width:80px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);font-size:13px;">
+              <button class="btn btn-sm btn-ghost" data-act="saveLimit">Сохранить</button>
+            </div>` : ''}
+          `;
+          card.querySelector('[data-act="copy"]').onclick = () => {
+            const text = 'Логин: ' + plat.teacherLogin + '\nПароль: ' + plat.password;
+            navigator.clipboard.writeText(text).then(() => alert('Скопировано!'));
+          };
+          card.querySelector('[data-act="chpass"]').onclick = async () => {
+            const np = prompt('Новый пароль для ' + plat.teacherName + ':', plat.password);
+            if (!np) return;
+            plat.password = np;
+            await savePlatforms();
+            alert('Пароль изменён!');
+            render();
+          };
+          card.querySelector('[data-act="addDays"]').onclick = () => showDaysModal(platId, true);
+          card.querySelector('[data-act="removeDays"]').onclick = () => showDaysModal(platId, false);
+          card.querySelector('[data-act="block"]').onclick = async () => {
+            plat.isBlocked = !plat.isBlocked;
+            await savePlatforms();
+            render();
+          };
+          card.querySelector('[data-act="features"]').onclick = () => showTeacherFeaturesModal(platId);
+          const vipBtn = card.querySelector('[data-act="vip"]');
+          if (vipBtn) vipBtn.onclick = async () => {
+            if (!plat.customFeatures) plat.customFeatures = {};
+            plat.customFeatures.allowDirectFiles = !plat.customFeatures.allowDirectFiles;
+            if (plat.customFeatures.allowDirectFiles && !plat.storageLimitGb) {
+              plat.storageLimitGb = 1; // 1 ГБ по умолчанию
+            }
+            await savePlatforms();
+            render();
+          };
+          const addGbBtn = card.querySelector('[data-act="addGb"]');
+          if (addGbBtn) addGbBtn.onclick = async () => {
+            plat.storageLimitGb = (plat.storageLimitGb || 0) + 1;
+            await savePlatforms();
+            render();
+          };
+          const addGb5Btn = card.querySelector('[data-act="addGb5"]');
+          if (addGb5Btn) addGb5Btn.onclick = async () => {
+            plat.storageLimitGb = (plat.storageLimitGb || 0) + 5;
+            await savePlatforms();
+            render();
+          };
+          const saveLimitBtn = card.querySelector('[data-act="saveLimit"]');
+          if (saveLimitBtn) saveLimitBtn.onclick = async () => {
+            const inp = card.querySelector('#storageLimit_' + platId);
+            if (inp) {
+              const val = parseFloat(inp.value);
+              if (val >= 0) {
+                plat.storageLimitGb = val;
+                await savePlatforms();
+                alert('Лимит сохранён: ' + val + ' ГБ');
+                render();
+              }
+            }
+          };
+          card.querySelector('[data-act="editInfo"]').onclick = async () => {
+            const newName = prompt('Имя учителя:', plat.teacherName || '');
+            if (newName === null) return;
+            const newLogin = prompt('Логин учителя:', plat.teacherLogin || '');
+            if (newLogin === null) return;
+            // Проверка уникальности логина
+            if (newLogin.trim().toLowerCase() !== (plat.teacherLogin || '').toLowerCase()) {
+              const existing = Object.values(platforms).find(p => p.isExternalTeacher && p.teacherLogin === newLogin.trim().toLowerCase() && p !== plat);
+              if (existing) { alert('Учитель с таким логином уже существует'); return; }
+            }
+            plat.teacherName = newName.trim();
+            plat.teacherLogin = newLogin.trim().toLowerCase();
+            await savePlatforms();
+            alert('Сохранено!');
+            render();
+          };
+          card.querySelector('[data-act="del"]').onclick = async () => {
+            if (!confirm('Удалить учителя ' + plat.teacherName + ' и все его данные? Это нельзя отменить.')) return;
+            await remove(ref(db, getPlatformPath(platId, '')));
+            delete platforms[platId];
+            await savePlatforms();
+            render();
+          };
+          teachersList.appendChild(card);
+        }
+      }
+
+      // Настройки Cloudinary
+      const cloudSection = document.createElement('div');
+      cloudSection.className = 'builder-box';
+      const curCloud = ownerConfig.cloudinary || { cloudName: '', uploadPreset: '' };
+      cloudSection.innerHTML = `
+        <h3>Хранилище файлов (Cloudinary)</h3>
+        <div class="field-row">
+          <input type="text" id="cloudNameInput" placeholder="Cloud Name" value="${escapeAttr(curCloud.cloudName || '')}" style="flex:1;">
+          <input type="text" id="cloudPresetInput" placeholder="Upload Preset" value="${escapeAttr(curCloud.uploadPreset || '')}" style="flex:1;">
+          <button class="btn btn-accent" id="saveCloudBtn">Сохранить</button>
+        </div>
+        <small class="help">После настройки все новые картинки и файлы будут загружаться в облако Cloudinary, а не в базу данных. Это сэкономит память Firebase.</small>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm btn-ghost" id="optimizeImagesBtn">⚡ Оптимизировать старые картинки</button>
+          <button class="btn btn-sm btn-ghost" id="backupDbBtn">💾 Скачать резервную копию БД (.json)</button>
+        </div>
+        <div id="optimizeProgress" style="margin-top:10px;font-size:13px;color:var(--ink-soft);"></div>
+      `;
+      cloudSection.querySelector('#saveCloudBtn').onclick = async () => {
+        const cloudName = cloudSection.querySelector('#cloudNameInput').value.trim();
+        const uploadPreset = cloudSection.querySelector('#cloudPresetInput').value.trim();
+        const newCfg = { ...ownerConfig, cloudinary: { cloudName, uploadPreset } };
+        await saveOwnerConfig(newCfg);
+        alert('Настройки Cloudinary сохранены!');
+      };
+      cloudSection.querySelector('#optimizeImagesBtn').onclick = () => optimizeOldImages(cloudSection.querySelector('#optimizeProgress'));
+      cloudSection.querySelector('#backupDbBtn').onclick = () => downloadBackup();
+      wrap.appendChild(cloudSection);
+
+      // Аккаунт владельца — в самый низ
+      const ownerSection = document.createElement('div');
+      ownerSection.className = 'builder-box';
+      ownerSection.style.marginTop = '24px';
+      ownerSection.innerHTML = `
+        <h3>Аккаунт владельца</h3>
+        <div class="field-row">
+          <input type="text" id="ownerLoginInput" placeholder="Логин владельца" value="${escapeAttr(ownerConfig.login)}" style="flex:1;">
+          <input type="text" id="ownerPassInput" placeholder="Пароль владельца" value="${escapeAttr(ownerConfig.password)}" style="flex:1;">
+          <button class="btn btn-accent" id="saveOwnerBtn">Сохранить</button>
+        </div>
+        <small class="help">Логин и пароль хранятся в Firebase (ownerConfig). По умолчанию admin / admin123.</small>
+      `;
+      ownerSection.querySelector('#saveOwnerBtn').onclick = async () => {
+        const login = ownerSection.querySelector('#ownerLoginInput').value.trim();
+        const password = ownerSection.querySelector('#ownerPassInput').value.trim();
+        if (!login || !password) { alert('Введите логин и пароль'); return; }
+        const cloud = ownerConfig.cloudinary || {};
+        await saveOwnerConfig({ login, password, cloudinary: cloud });
+        alert('Сохранено! При следующем входе используйте новые данные.');
+      };
+      wrap.appendChild(ownerSection);
+
+      container.appendChild(wrap);
+
+      // Кнопка выхода
+      const logoutBtn = wrap.querySelector('#ownerLogoutBtn');
+      if (logoutBtn) logoutBtn.onclick = () => handleLogout();
+    }
+
+    // Оптимизация старых картинок — перенос в Cloudinary
+    async function optimizeOldImages(progressEl) {
+      if (!isCloudinaryConfigured()) {
+        alert('Сначала настройте Cloudinary (Cloud Name и Upload Preset).');
+        return;
+      }
+      if (!confirm('Запустить оптимизацию? Все картинки data:image/... будут загружены в Cloudinary и заменены ссылками. Это может занять несколько минут.')) return;
+      progressEl.textContent = 'Запуск...';
+      let totalSaved = 0;
+      let processed = 0;
+      let failed = 0;
+      for (const platId of Object.keys(platforms)) {
+        progressEl.textContent = `Платформа: ${platforms[platId].name}...`;
+        try {
+          const snap = await get(ref(db, 'platforms/' + platId));
+          if (!snap.exists()) continue;
+          const data = snap.val();
+          let changed = false;
+          async function processObj(obj) {
+            if (!obj || typeof obj !== 'object') return;
+            for (const k in obj) {
+              const v = obj[k];
+              if (typeof v === 'string' && v.startsWith('data:image/')) {
+                try {
+                  const resp = await fetch(v);
+                  const blob = await resp.blob();
+                  const result = await uploadToCloudinary(blob, 'image');
+                  const oldSize = Math.round(v.length * 0.75);
+                  obj[k] = result.secure_url;
+                  totalSaved += (oldSize - (result.bytes || 0));
+                  processed++;
+                  if (processed % 5 === 0) {
+                    progressEl.textContent = `Обработано: ${processed}. Освобождено: ${formatBytesRus(totalSaved)}. Текущая: ${platforms[platId].name}`;
+                  }
+                  changed = true;
+                } catch (e) {
+                  failed++;
+                  console.warn('Failed to optimize image:', e);
+                }
+              } else if (typeof v === 'object') {
+                await processObj(v);
+              }
+            }
+          }
+          await processObj(data);
+          if (changed) {
+            await set(ref(db, 'platforms/' + platId), data);
+          }
+        } catch (e) {
+          console.warn('optimizeOldImages platform error:', e);
+        }
+      }
+      progressEl.innerHTML = `<b style="color:var(--ok);">Готово!</b> Обработано: ${processed}. Освобождено: ${formatBytesRus(totalSaved)}. Ошибок: ${failed}.`;
+    }
+
+    // Резервное копирование БД
+    async function downloadBackup() {
+      try {
+        const snap = await get(ref(db, '/'));
+        const data = snap.val() || {};
+        const json = JSON.stringify(data, null, 2);
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const date = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `backup_platform_${date}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        alert('Ошибка резервного копирования: ' + e.message);
+      }
+    }
+
+    // Модалка добавления/убавления дней
+    function showDaysModal(platId, isAdd) {
+      const plat = platforms[platId];
+      if (!plat) return;
+      const bg = document.createElement('div');
+      bg.className = 'modal-bg';
+      const modal = document.createElement('div');
+      modal.className = 'modal';
+      modal.innerHTML = `
+        <h3>${isAdd ? 'Добавить дни' : 'Убрать дни'} — ${escapeHtml(plat.teacherName)}</h3>
+        <p class="warn">Текущая подписка до: <b>${plat.paidUntil ? new Date(plat.paidUntil).toLocaleDateString('ru-RU') : '—'}</b></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">
+          <button class="btn btn-sm btn-ghost" data-days="7">${isAdd ? '+7' : '−7'} дней</button>
+          <button class="btn btn-sm btn-ghost" data-days="14">${isAdd ? '+14' : '−14'} дней</button>
+          <button class="btn btn-sm btn-ghost" data-days="30">${isAdd ? '+30' : '−30'} дней</button>
+          <button class="btn btn-sm btn-ghost" data-days="90">${isAdd ? '+90' : '−90'} дней</button>
+        </div>
+        <div class="field"><label>Или своё число дней:</label>
+          <input type="number" id="customDays" placeholder="Например, 45" min="1" max="3650" style="width:100%;padding:9px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px;">
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost" id="cancelDays">Отмена</button>
+          <button class="btn btn-accent" id="applyDays">Применить</button>
+        </div>
+      `;
+      bg.appendChild(modal);
+      document.body.appendChild(bg);
+      bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
+      modal.querySelector('#cancelDays').onclick = () => bg.remove();
+      let selectedDays = null;
+      modal.querySelectorAll('[data-days]').forEach(btn => {
+        btn.onclick = () => {
+          selectedDays = parseInt(btn.dataset.days);
+          modal.querySelector('#customDays').value = selectedDays;
+        };
+      });
+      modal.querySelector('#applyDays').onclick = async () => {
+        const days = parseInt(modal.querySelector('#customDays').value) || selectedDays;
+        if (!days || days <= 0) { alert('Введите число дней'); return; }
+        const ms = days * 24 * 60 * 60 * 1000;
+        const base = plat.paidUntil && plat.paidUntil > Date.now() ? plat.paidUntil : Date.now();
+        if (isAdd) {
+          plat.paidUntil = base + ms;
+          plat.isBlocked = false;
+        } else {
+          plat.paidUntil = Math.max(Date.now(), base - ms);
+        }
+        await savePlatforms();
+        bg.remove();
+        render();
+      };
+    }
+
+    function showTeacherFeaturesModal(platId) {
+      const plat = platforms[platId];
+      if (!plat) return;
+      const bg = document.createElement('div');
+      bg.className = 'modal-bg';
+      const modal = document.createElement('div');
+      modal.className = 'modal';
+      modal.style.maxWidth = '520px';
+      const features = [
+        { key: 'whiteboard', label: 'Доска для рисования' },
+        { key: 'errors', label: 'Отработка ошибок' },
+        { key: 'aiBuilder', label: 'ИИ-конструктор' },
+        { key: 'printPdf', label: 'Печать / PDF' },
+        { key: 'exportCode', label: 'Экспорт/импорт кода' },
+        { key: 'groups', label: 'Группы материалов' },
+        { key: 'studentReorder', label: 'Перемещение учеников' },
+        { key: 'photosInTasks', label: 'Фото в заданиях тренажёров и домашних' },
+        { key: 'photosInNotes', label: 'Фото в примечаниях тренажёров и домашних' },
+        { key: 'createPlatforms', label: 'Создание новых платформ' },
+        { key: 'statistics', label: 'Статистика учеников' },
+        { key: 'allowDirectFiles', label: 'VIP: прямая загрузка PDF и медиафайлов в облако' }
+      ];
+      if (!plat.customFeatures) plat.customFeatures = {};
+      modal.innerHTML = `
+        <h3>Функции для ${escapeHtml(plat.teacherName)}</h3>
+        <p class="warn">Включите или выключите отдельные функции точечно для этого учителя.</p>
+        <div id="featuresList"></div>
+        <div class="actions"><button class="btn btn-accent" id="saveFeaturesBtn">Сохранить</button></div>
+      `;
+      bg.appendChild(modal);
+      document.body.appendChild(bg);
+      bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
+      const list = modal.querySelector('#featuresList');
+      features.forEach(f => {
+        const enabled = plat.customFeatures[f.key] !== false;
+        const row = document.createElement('label');
+        row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;';
+        row.innerHTML = `<input type="checkbox" data-key="${f.key}" ${enabled ? 'checked' : ''}> ${escapeHtml(f.label)}`;
+        list.appendChild(row);
+      });
+      modal.querySelector('#saveFeaturesBtn').onclick = async () => {
+        list.querySelectorAll('input[type="checkbox"]').forEach(inp => {
+          plat.customFeatures[inp.dataset.key] = inp.checked;
+        });
+        await savePlatforms();
+        bg.remove();
+        alert('Настройки сохранены!');
+      };
+    }
 
     console.log('Платформа успешно загружена!');
   </script>
